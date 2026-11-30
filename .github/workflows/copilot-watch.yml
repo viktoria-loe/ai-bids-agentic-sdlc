@@ -56,3 +56,4 @@ jobs:
           # with no activity for stall_hours to a person.
           gh workflow run merge-gate.yml --repo "$GITHUB_REPOSITORY" --ref master
           echo "Copilot did not finish within $MINUTES minutes; started the merge gate to flag a stalled draft."
+

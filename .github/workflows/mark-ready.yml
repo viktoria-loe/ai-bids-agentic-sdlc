@@ -122,3 +122,4 @@ jobs:
               gh api -X POST "repos/$REPO/actions/runs/$run/rerun" > /dev/null
             done
           done
+

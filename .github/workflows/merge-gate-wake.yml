@@ -45,3 +45,4 @@ jobs:
           sleep "$wait"
           gh workflow run merge-gate.yml --repo "$GITHUB_REPOSITORY" --ref master
           echo "Started the merge gate for #$PR"
+

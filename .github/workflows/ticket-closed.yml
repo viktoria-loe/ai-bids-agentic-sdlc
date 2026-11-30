@@ -36,3 +36,4 @@ jobs:
               }
             }
             core.info(stages.length ? `#${issue.number}: removed ${stages.join(', ')}` : `#${issue.number}: no stage label`);
+
