@@ -1,0 +1,81 @@
+name: Agent task
+description: One ticket that an agent or a person can build in a single pull request.
+title: "[task] "
+labels: ["status:triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The ticket holds the plan for this piece of work: write it so an agent could build it without asking. If it does not fit one pull request, split it first.
+        The route, risk and track labels decide what happens to it, and a person sets them at triage; the suggestions below only help that person decide.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is wrong or missing, and for whom.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: One line each. Every criterion must be checkable by a test, a check or a short manual step.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: dropdown
+    id: tests
+    attributes:
+      label: Tests expected
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Files in scope
+      description: The files or folders this ticket may change.
+    validations:
+      required: true
+  - type: input
+    id: feature
+    attributes:
+      label: Feature
+      description: The feature issue this ticket belongs to, if any, for example #12.
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Suggested risk tier
+      options:
+        - Low
+        - Medium
+        - High
+    validations:
+      required: true
+  - type: dropdown
+    id: route
+    attributes:
+      label: Suggested route
+      options:
+        - Agent
+        - Human
+    validations:
+      required: true
+  - type: dropdown
+    id: track
+    attributes:
+      label: Suggested track
+      options:
+        - Product
+        - Factory
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything else the builder needs to know.

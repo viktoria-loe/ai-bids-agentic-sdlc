@@ -1,0 +1,14 @@
+# What may merge without a person. Read from the base branch, so a pull request cannot loosen its own policy.
+# Hard limits (workflows, factory files, infrastructure, auth, security, migrations, dependency manifests,
+# open security findings, the size cap, the hold label) always need a person and are not set here.
+
+mode: auto              # off | suggest | auto
+max_changed_lines: 400  # larger pull requests need a person
+require_human_paths:
+  - docs/architecture/**
+hold_minutes: 30        # time for a person to add the hold label before an auto-merge
+hold_notify:            # mentioned when a hold starts, so the chance to add `hold` is seen (people or org/team)
+  - viktoria-loe
+skills_repository: viktoria-loe/agentic-skills  # a skills sync pull request merges like tier 0 only if it matches this repository's stable
+stall_hours: 2                 # waiting on the same thing this long (failing checks, no review, a still Copilot draft): a person looks
+copilot_fix_timeout_hours: 24  # Copilot was asked to fix a review and has not pushed: a person looks
