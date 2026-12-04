@@ -61,7 +61,7 @@ Each eval runs the assessor 3 times (#31). Recall on Yes, Yes to wrong asks and 
 - It runs on the first repeat only, and only on notices with a label reason (#31).
 - Each question is reported as a pass rate with the number of notices it rests on, marked "uncalibrated" until judge calibration (#35) checks it against a person's own ratings.
 - Its prompt lives in `src/bids/evals/prompts/judge.md`, committed, and holds no bid content.
-- Its model is the Foundry deployment named in `BIDS_JUDGE_DEPLOYMENT`. It is never the same deployment as the assessor's, and every report names it. Which model it is gets decided in #45 from what the Foundry project offers.
+- Its model is the Foundry deployment named in `BIDS_JUDGE_DEPLOYMENT`. It is never the same deployment as the assessor's, and every report names it. Which model it is gets decided in #45 from what the Foundry project offers, by an evaluation as the brief says for every model, and #45 names it in this record.
 - Changing the judge's prompt or model is a judgement change (record 0004).
 
 ### When a change is better
