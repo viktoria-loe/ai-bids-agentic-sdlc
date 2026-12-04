@@ -19,6 +19,7 @@ Every inline comment you leave must be resolved before the pull request can merg
    - Secrets or tokens in code, logs or output.
    - In GitHub Actions workflows: untrusted text (pull request titles and bodies, issue text, branch names) inside `${{ }}` in a `run:` step, which is script injection; a job that runs pull request code and is given secrets; permissions wider than the job needs; `pull_request_target` or `workflow_run` jobs that check out pull request code.
 6. **Factory files.** A change to `AGENTS.md`, `CLAUDE.md`, `.claude/` or `.github/` from a ticket that did not ask for it.
+7. **Public repository.** A person's name, an internal system's or supplier's name, a customer, or bid data in the files, the description or the commits, where `AGENTS.md` ("This repository is public") asks for a role or a description instead.
 
 ## How to write a comment
 
