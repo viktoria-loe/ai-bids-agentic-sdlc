@@ -1,0 +1,20 @@
+# data/
+
+The sets the assessor and its evaluations run on, and the team profile. Everything here stays on your machine and in the Foundry project. **Nothing in `data/` but this README is committed** ([record 0003](../docs/architecture/0003-data.md)): `.gitignore` ignores the rest. Fetch the sets from the Foundry project before a real run.
+
+Each set is a JSONL file: one tender record per line, with the fields of `TenderRecord` in `src/bids/dataset/record.py`. `id`, `source` and `title` are required. `label` is one of Yes, Maybe, No or Fit but not bid, and `label_group` is one of `bid-on`, `no-bid` or `wrong-ask` ([record 0009](../docs/architecture/0009-rubric-and-scoring.md)). The words are in the [glossary](../docs/architecture/glossary.md).
+
+| File | Set | What it holds |
+| --- | --- | --- |
+| `golden.jsonl` | Golden | Past tenders labelled by a person, with a reason and a label group where known. |
+| `traps.jsonl` | Traps | Notices that look like the team's work but are wrong asks: each labelled No, group `wrong-ask`. |
+| `dev.jsonl` | Dev | The dev share of the golden and traps sets, written by the split (#33). Changes are compared on it. |
+| `holdout.jsonl` | Hold-out | The rest of the golden and traps sets, kept back. Run only with `bids eval --set holdout --final "<why>"`, which is logged ([record 0004](../docs/architecture/0004-tests.md)). |
+| `weeks/<week-start>.jsonl` | Weeks | One file per week of Find a Tender opportunity notices, named by the week's Monday (`2026-11-30.jsonl`). Mostly unlabelled; not split. |
+| `docs.jsonl` | Docs | Notices with public document packs; each record's `document_paths` point into `docs/<id>/`. Not split. |
+| `docs/<id>/` | Docs | One notice's public documents. |
+| `profile.md` | Team profile | What the team delivers, which the assessor judges against. |
+
+The golden and traps sets are split into dev and hold-out with one fixed seed (record 0003); #33 adds the command that does it.
+
+Tests never read this folder. They use the made-up notices in `tests/fixtures/` ([record 0004](../docs/architecture/0004-tests.md)).
