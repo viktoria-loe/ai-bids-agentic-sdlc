@@ -1,0 +1,47 @@
+[project]
+name = "bids"
+version = "0.1.0"
+description = "Bids scanner: judges public tender notices against a team profile, and evaluates that judgement."
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13.12,<0.14"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# E/W pycodestyle, F pyflakes, I imports, B bugbear, UP pyupgrade,
+# TID tidy imports (the banned-api rule below), S security.
+select = ["E", "F", "W", "I", "B", "UP", "TID", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use assert, and run ruff through subprocess with fixed arguments.
+"tests/**" = ["S101", "S603"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+# Record 0006: credentials come only from DefaultAzureCredential, never keys.
+"azure.core.credentials.AzureKeyCredential".msg = "No API keys: use DefaultAzureCredential (record 0006)."
+"azure.core.credentials.AzureNamedKeyCredential".msg = "No API keys: use DefaultAzureCredential (record 0006)."
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
