@@ -1,1 +1,13 @@
 .env
+
+# Python and tools
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Bid data and run output stay local (record 0003)
+data/*
+!data/README.md
+runs/
