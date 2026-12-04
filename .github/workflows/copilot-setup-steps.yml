@@ -1,0 +1,37 @@
+# Prepares Copilot's cloud agent before it starts a ticket: the same install
+# as the Test workflow, so the agent can run `uv run ruff check`,
+# `uv run pyright` and `uv run pytest` itself (AGENTS.md, "How to verify work").
+# Copilot reads this file only from the default branch, and only a job named
+# `copilot-setup-steps`. If a step fails, Copilot skips the rest and starts anyway.
+# It holds no secrets and no Azure identity (record 0004).
+name: Copilot setup steps
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+  pull_request:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install from the lockfile
+        run: uv sync --locked
+
+      # pyright from PyPI downloads Node.js on first use. Fetch it here, before
+      # the agent's firewall is up, so `uv run pyright` works in the session.
+      - name: Fetch pyright's Node.js
+        run: uv run pyright --version

@@ -1,0 +1,46 @@
+# The project's own checks: install from the lockfile, lint, type-check and
+# test, with the commands in records 0001, 0004 and 0007.
+# Required by the master ruleset; renaming the job renames the required check.
+# It holds no secrets and no Azure identity: tests never call a model,
+# the Foundry project or a tender source (record 0004).
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [ master ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install from the lockfile
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check
+
+      - name: Format
+        run: uv run ruff format --check
+
+      - name: Type check
+        run: uv run pyright
+
+      - name: Tests
+        run: uv run pytest

@@ -4,9 +4,9 @@ This repository is built by agents and tended by people. Read this file first: i
 
 ## What this repository is
 
-- **The product:** not chosen yet. Its brief will land in `docs/plans/`; until then there is no application code.
+- **The product:** the bids scanner, which reads public tender notices and suggests the ones the team could deliver. Its brief is `docs/plans/0001-product-brief.md`.
 - **How work arrives:** as GitHub issues. One ticket becomes one pull request. A person and an agent grill each feature into tickets, and a person triages each ticket before it is ready. The ticket holds the plan for its piece of work.
-- **Stack and commands:** to be filled in when the product is chosen (see "How to verify work").
+- **Stack and commands:** Python 3.12 with uv, pytest, ruff and pyright, as record 0001 (`docs/architecture/0001-stack.md`) decides. The commands are under "How to verify work".
 
 ## How to work a ticket
 
@@ -43,13 +43,15 @@ A pull request that touches any of these always goes to a person to merge. If a 
 
 ## How to verify work
 
-To be filled in when the product is chosen:
+Run every command through uv, from the repository root. The `test` check runs the same ones on every pull request.
 
-- Install: _TODO_
-- Build: _TODO_
-- Lint and type check: _TODO_
-- Tests: _TODO_
-- Run locally: _TODO_
+- Install: `uv sync --locked` (fails if `uv.lock` is out of step with `pyproject.toml`; add dependencies only with `uv add`, record 0007)
+- Build: none; nothing is packaged, and `uv sync` installs the project into `.venv`
+- Lint and type check: `uv run ruff check`, `uv run ruff format --check` and `uv run pyright`
+- Tests: `uv run pytest` (tests never call a model, the Foundry project or a tender source, record 0004)
+- Run locally: `uv run bids <command>`, once #30 adds the first command
+
+On Windows where endpoint protection blocks uv's own launchers ("Access is denied"): install Python 3.12 from python.org, set `UV_PYTHON_PREFERENCE=only-system`, and run the tools as `uv run python -m ruff`, `uv run python -m pyright` and `uv run python -m pytest`.
 
 Build and type errors are always fixed, never skipped or silenced.
 
