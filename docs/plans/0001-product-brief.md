@@ -9,6 +9,7 @@ Public sector tenders reach the company through a central bids function. Account
 - **Notices are many and thin.** In a sample week on Find a Tender (24 to 30 Nov 2026) there were 2,181 procurements, 597 of them opportunity notices. A rule filter on IT codes and title words kept 106; a read of those found 17 worth the team's look, 5 of them strong.
 - **The team is brought in unevenly.** It saw no tenders for two months, then three in one week.
 - **Late involvement eats the time the team needs.** The window to ask a buyer clarification questions is often about a week. A notice can wait days before the team sees it, leaving one day to read the documents, decide and write the questions.
+- **Search finds notices but does nothing with them.** The paid search service the bids function uses matches keywords and filters. A bid manager still finds the original notice, works out how to register interest and downloads the documents by hand. That service ends in February 2027; its replacement is billed per seat, with a free aggregator beside it, and its team searches are still keyword based as far as we know.
 - **Ruling a tender out is slow.** Reading the documents to decide a tender is not a fit can take a person half a day.
 
 What a missed fit costs is not counted today (see open questions).
@@ -79,7 +80,7 @@ Baseline: the rule filter alone keeps 106 of 597 opportunity notices in the samp
 | What is the monthly model budget, and what are the default caps per run? | Team lead | #30 (`bids assess`) |
 | When is the first evaluation on the hold-out set due? | Team lead | Before the first `--final` run on the hold-out set (#41) |
 | What does the company's AI policy allow a model to read in tender documents? | Security or data owner | Before #36 uses documents that are not public |
-| Can the tool use the company's paid tender-alert service or its internal notices email as a source? | Team lead, with the bids function | Before sources beyond Find a Tender |
+| Can the tool use the bids function's new search service (billed per seat, from February 2027), its free aggregator, or the internal notices email as a source? | Team lead, with the bids function | Before sources beyond Find a Tender |
 | Can past bids be exported with their outcomes, to build the golden set? | Team lead, with the bids function | #33 (dataset tools) |
 | What does a missed fit cost, and how many are missed a month? | Team lead | Before version two |
 | Does Find a Tender carry every UK tender in our categories, including Scotland and Wales? | Builder | #34 (fetcher) |
@@ -87,5 +88,6 @@ Baseline: the rule filter alone keeps 106 of 597 opportunity notices in the samp
 ## Sources
 
 - Scoping call, #21. The notes are kept privately because they name people, internal systems and customers.
+- A conversation with the bids function on 4 Dec 2026 about its search services, kept with the scoping notes.
 - Setup decisions, grilled on 3 Dec 2026: tickets #23 to #37.
 - [Find a Tender API documentation](https://www.find-tender.service.gov.uk/apidocumentation)
