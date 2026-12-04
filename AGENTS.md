@@ -24,6 +24,16 @@ This repository is built by agents and tended by people. Read this file first: i
 - Learned or decided something the docs do not say yet (a fact from a call or research, a decision, an answered question)? Record it with the `record-learning` skill, in the same pull request.
 - Add found work to the current pull request only if the ticket cannot be finished without it, it stays within the ticket's files and risk tier, and it changes no behaviour the plan did not ask for. List it under "Scope added" in the pull request.
 
+## This repository is public
+
+Anyone can read what is committed here, and every issue, pull request and comment. Write so that is fine.
+
+- Name the role, not the person: "the team lead", "a bid manager", "the bids function".
+- Describe an internal system or a supplier by what it does: "the bid tracker", "a paid search service", not its product or company name.
+- Leave out customers, prices, margins and other commercially sensitive detail about the company.
+- No bid data: notices copied from a source, labels, reasons, the team profile or run output ([record 0003](docs/architecture/0003-data.md)).
+- What needs the real names stays in the team's private notes. Refer to them by what they are ("the scoping notes, kept privately"), never by link.
+
 ## Files agents do not edit
 
 These are factory files. Propose a change in an issue instead.
