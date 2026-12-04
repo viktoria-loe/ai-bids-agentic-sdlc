@@ -18,19 +18,19 @@ What a missed fit costs is not counted today (see open questions).
 | Role | How many | The task they do today | What changes for them |
 | --- | --- | --- | --- |
 | Team lead | 1 | Hears of tenders when brought in, then reads the documents to judge fit | Labels sample tenders, reads the assessor's verdicts and the evaluation results, and decides when the assessor is good enough to use |
-| Builder | 1 | None: the tool does not exist | Runs the assessor and the evaluations locally, and changes the prompt, profile and graph with evaluation evidence |
+| Builder | 1 | None: the tool does not exist | Runs the assessor and the evaluations locally, labels outputs after the fact, and changes the prompt, profile and graph with evaluation evidence |
 
 Later users, not in version one: the bids function, which would receive suggested tenders to register interest in, and the rest of the delivery team, who would read a short list.
 
 ## What working means
 
-All measures are counted on the hold-out set, which is never used for tuning. Record 0009 defines each formula.
+The targets are met on the hold-out set, which is never used for tuning. Every evaluation run also reports the measures on the dev set, to compare a change before and after it. Record 0009 defines each formula.
 
 | Measure | Today | Target for the first version | How we count it |
 | --- | --- | --- | --- |
 | Recall on Yes | Not measured | At least 90% | Share of tenders labelled Yes that the assessor says Yes to |
 | Yes to wrong asks | Not measured | At most 20% | Share of tenders labelled as a wrong ask that the assessor says Yes to |
-| Agreement with the team lead | Not measured | At least 80% | Share of tenders where the verdict matches the label |
+| Agreement with the labels | Not measured | At least 80% | Share of tenders where the verdict matches the team lead's or builder's label |
 | Stability | Not measured | At least 90% | Share of tenders given the same verdict in 3 of 3 runs |
 | Cost per week of notices | None: no model used | Under £5 | Model cost of assessing a full week of Find a Tender opportunity notices, from the run log |
 
@@ -70,14 +70,14 @@ Baseline: the rule filter alone keeps 106 of 597 opportunity notices in the samp
 - **Models:** chosen by evaluation, not fixed here. Once the skeleton and the evaluation runner work, several models are compared on quality and cost.
 - **Usage limits:** a cap per run on notices and on model spend, and a monthly budget (the figure is an open question).
 - **Dates:** the walking skeleton is green by 15 Dec 2026.
-- **People:** one builder; the team lead labels tenders and judges the results.
+- **People:** one builder; the team lead and builder label tenders, and the team lead judges the results.
 
 ## Open questions
 
 | Question | Owner | Needed by |
 | --- | --- | --- |
 | What is the monthly model budget, and what are the default caps per run? | Team lead | #30 (`bids assess`) |
-| When is the first evaluation on the hold-out set due? | Team lead | When #31 is grilled |
+| When is the first evaluation on the hold-out set due? | Team lead | Before the first `--final` run on the hold-out set (#41) |
 | What does the company's AI policy allow a model to read in tender documents? | Security or data owner | Before #36 uses documents that are not public |
 | Can the tool use the company's paid tender-alert service or its internal notices email as a source? | Team lead, with the bids function | Before sources beyond Find a Tender |
 | Can past bids be exported with their outcomes, to build the golden set? | Team lead, with the bids function | #33 (dataset tools) |
