@@ -1,6 +1,7 @@
 """Find a Tender release-package client."""
 
 import json
+import math
 import re
 import time
 from collections.abc import Callable
@@ -51,13 +52,16 @@ class FindATenderClient:
         report: Callable[[CallReport], None] = lambda _: None,
     ) -> None:
         if (
-            pace_seconds < 0
+            not all(
+                math.isfinite(value) and value >= 0
+                for value in (pace_seconds, retry_wait_seconds, rate_limit_wait_seconds)
+            )
             or window_hours <= 0
             or retries < 0
-            or retry_wait_seconds < 0
-            or rate_limit_wait_seconds < 0
         ):
-            raise ValueError("fetch settings must be non-negative and window_hours positive")
+            raise ValueError(
+                "fetch settings must be finite and non-negative; window_hours positive"
+            )
         self.http = http
         self.pace_seconds = pace_seconds
         self.window_hours = window_hours

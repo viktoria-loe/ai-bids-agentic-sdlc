@@ -1,13 +1,18 @@
 """Offline tests for the Find a Tender API client."""
 
+import io
 import json
 from datetime import UTC, datetime, timedelta
+from email.message import Message
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
 from bids.sources.find_a_tender import CallReport, FetchError, FindATenderClient, notice_id
-from bids.sources.http import Response
+from bids.sources.http import Response, UrllibHttpClient
 
 BASE = "https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages"
 
@@ -131,3 +136,60 @@ def test_client_error_is_not_retried() -> None:
         client.fetch_notice("123456-2026")
     assert len(http.urls) == 1
     assert clock.waits == []
+
+
+@pytest.mark.parametrize("pace", [float("nan"), float("inf"), -1.0])
+def test_invalid_pace_cannot_disable_the_rate_limit(pace: float) -> None:
+    with pytest.raises(ValueError, match="fetch settings"):
+        FindATenderClient(FakeHttp([]), pace_seconds=pace)
+
+
+def test_server_retry_after_is_a_minimum_for_a_503() -> None:
+    clock = Clock()
+    http = FakeHttp([response(503, headers={"retry-after": "45"}), response(200, {"releases": []})])
+    client = FindATenderClient(http, clock=clock.time, sleep=clock.sleep)
+    client.fetch_notice("123456-2026")
+    assert clock.waits == [45]
+
+
+def test_pace_applies_across_separate_notice_fetches() -> None:
+    clock = Clock()
+    http = FakeHttp([response(200, {}), response(200, {})])
+    events: list[CallReport] = []
+    client = FindATenderClient(http, clock=clock.time, sleep=clock.sleep, report=events.append)
+    client.fetch_notice("123456-2026")
+    clock.now += 3
+    client.fetch_notice("654321-2026")
+    assert clock.waits == [7]
+    assert [event.wait_seconds for event in events] == [0, 7]
+
+
+def test_synthetic_release_package_is_returned_unchanged() -> None:
+    fixture = Path(__file__).parents[1] / "fixtures" / "find_a_tender" / "page.json"
+    package = json.loads(fixture.read_text(encoding="utf-8"))
+    http = FakeHttp([response(200, package)])
+    client = FindATenderClient(http)
+    assert client.fetch_notice("123456-2026") == package
+
+
+def test_urllib_adapter_returns_http_error_status_and_headers() -> None:
+    headers = Message()
+    headers["Retry-After"] = "23"
+    error = HTTPError(BASE, 429, "rate limited", headers, io.BytesIO(b""))
+    with patch("bids.sources.http.build_opener") as build_opener:
+        build_opener.return_value.open.side_effect = error
+        result = UrllibHttpClient().get(BASE)
+    assert result.status == 429
+    assert result.headers["Retry-After"] == "23"
+
+
+@pytest.mark.parametrize(
+    ("reason", "expected"), [(TimeoutError(), TimeoutError), (OSError(), ConnectionError)]
+)
+def test_urllib_adapter_exposes_network_errors(
+    reason: Exception, expected: type[Exception]
+) -> None:
+    with patch("bids.sources.http.build_opener") as build_opener:
+        build_opener.return_value.open.side_effect = URLError(reason)
+        with pytest.raises(expected):
+            UrllibHttpClient().get(BASE)

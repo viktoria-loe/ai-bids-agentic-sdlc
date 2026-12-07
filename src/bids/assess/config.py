@@ -1,5 +1,6 @@
 """Caps, prices and the rule filter's settings, from the one config file (#30)."""
 
+import math
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -108,8 +109,9 @@ def _fetch(table: Mapping[str, object]) -> FetchSettings:
         rate_limit_wait_seconds=_number(table, "rate_limit_wait_seconds"),
     )
     for name in ("pace_seconds", "retry_wait_seconds", "rate_limit_wait_seconds"):
-        if getattr(result, name) < 0:
-            raise ConfigError(f'"{name}" must be non-negative')
+        value = getattr(result, name)
+        if not math.isfinite(value) or value < 0:
+            raise ConfigError(f'"{name}" must be finite and non-negative')
     if result.window_hours <= 0:
         raise ConfigError('"window_hours" must be positive')
     if result.retries < 0:
