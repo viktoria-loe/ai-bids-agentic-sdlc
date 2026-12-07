@@ -13,6 +13,9 @@ def test_the_committed_defaults_load() -> None:
     assert settings.caps == Caps(max_notices=200, max_cost_gbp=2.0)
     assert settings.rule_filter.cpv_prefixes == ("72", "48")
     assert "AI" in settings.rule_filter.team_words
+    assert settings.fetch.pace_seconds == 10
+    assert settings.fetch.window_hours == 6
+    assert settings.fetch.retries == 3
 
 
 def test_a_price_turns_tokens_into_pounds() -> None:
