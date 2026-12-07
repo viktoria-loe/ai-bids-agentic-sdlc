@@ -13,7 +13,7 @@ Two things can go wrong: the code (a cap that does not stop a run, a loader that
 - Tests use the synthetic fixtures in `tests/fixtures/`, never files from `data/` or `runs/`.
 - Every new feature brings tests for its rules and its failure cases; a bug fix brings a test that fails without it.
 - A change to the assessor's judgement is any change to its prompt, the team profile, its graph (record 0008) or the rubric (record 0009). Such a change is `route:human`.
-- A judgement change's pull request carries a local evaluation run on the dev set, before and after the change, made with `bids eval` and `bids eval compare`: the measures, their label counts, the change in each, and the cost. It shows counts and measures, not tender text (record 0003).
+- A judgement change's pull request carries a local evaluation run on the dev set, before and after the change, made with `bids eval` and `bids eval --compare`: the measures, their label counts, the change in each, and the cost. It shows counts and measures, not tender text (record 0003).
 - The hold-out set is never used to compare or tune a change. It runs only at the final check, with `bids eval --set holdout --final "<why>"`, which is logged and counted in every report.
 - What counts as "better" is set in record 0009.
 
