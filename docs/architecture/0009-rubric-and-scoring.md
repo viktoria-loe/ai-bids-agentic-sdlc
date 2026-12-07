@@ -66,7 +66,7 @@ Each eval runs the assessor 3 times (#31). Recall on Yes, Yes to wrong asks and 
 
 ### When a change is better
 
-- A change is compared on the dev set, before and after, with `bids eval compare` (record 0004).
+- A change is compared on the dev set, before and after, with `bids eval --compare` (record 0004).
 - One notice's worth of a measure is 1 ÷ its base.
 - A change is better when no quality measure (recall on Yes, Yes to wrong asks, agreement, stability) gets worse by more than one notice's worth, and either at least one gets better by more than one notice's worth or cost per week falls. For Yes to wrong asks, worse means higher.
 - Cost need not hold when quality improves, but it must stay under £5 a week.
@@ -93,5 +93,5 @@ Each eval runs the assessor 3 times (#31). Recall on Yes, Yes to wrong asks and 
 
 - Each formula, the label mapping, `error` handling, a base of 0 and stability below 3 repeats: known-answer tests in #39.
 - The judge's two questions, first repeat only, reasoned notices only, its model differing from the assessor's, and "uncalibrated" in the report: tests in #45.
-- The rule for "better" applied to a change: review, reading the `bids eval compare` output in the change's pull request (record 0004).
+- The rule for "better" applied to a change: review, reading the `bids eval --compare` output in the change's pull request (record 0004).
 - The hold-out set run only with `--final`: the hold-out guard (#41).

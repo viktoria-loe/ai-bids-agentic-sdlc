@@ -10,12 +10,10 @@ from bids.dataset.record import TenderRecord
 from bids.evals import measures
 
 
-def write_report(run_dir: Path, records: list[TenderRecord], metadata: dict[str, object]) -> None:
-    targets = tomllib.loads(
-        files("bids.assess").joinpath("defaults.toml").read_text(encoding="utf-8")
-    )["targets"]
+def read_repeats(run_dir: Path, metadata: dict[str, object]) -> measures.Repeats:
+    """Read only the completed repeats of a run."""
     finished = int(cast(int, metadata["completed_repeats"]))
-    repeats: measures.Repeats = [
+    return [
         [
             json.loads(line)
             for line in (run_dir / f"repeat-{number}" / "verdicts.jsonl")
@@ -24,6 +22,37 @@ def write_report(run_dir: Path, records: list[TenderRecord], metadata: dict[str,
         ]
         for number in range(1, finished + 1)
     ]
+
+
+def score_run(
+    records: list[TenderRecord], repeats: measures.Repeats, metadata: dict[str, object]
+) -> dict[str, measures.Result]:
+    """Score the same notices and completed repeats for reports and comparisons."""
+    notices: measures.Rows = [
+        {"id": record.id, "label": record.label, "label_group": record.label_group}
+        for record in records
+    ]
+    return {
+        "Recall on Yes": measures.recall_on_yes(notices=notices, repeats=repeats),
+        "Yes to wrong asks": measures.yes_to_wrong_asks(notices=notices, repeats=repeats),
+        "Agreement": measures.agreement(notices=notices, repeats=repeats),
+        "Stability": measures.stability(notices=notices, repeats=repeats),
+        "Cost per week": measures.cost_per_week(
+            notices=notices,
+            repeats=repeats,
+            cost_gbp=sum(cast(list[float], metadata["repeat_costs"])),
+            model_call_ids=cast(list[list[str]], metadata["model_call_ids"]),
+            weeks_set=Path(cast(str, metadata["set_path"])).parent.parts[-2:] == ("data", "weeks"),
+        ),
+    }
+
+
+def write_report(run_dir: Path, records: list[TenderRecord], metadata: dict[str, object]) -> None:
+    targets = tomllib.loads(
+        files("bids.assess").joinpath("defaults.toml").read_text(encoding="utf-8")
+    )["targets"]
+    finished = int(cast(int, metadata["completed_repeats"]))
+    repeats = read_repeats(run_dir, metadata)
     lines = [
         "# Evaluation report",
         "",
@@ -45,41 +74,31 @@ def write_report(run_dir: Path, records: list[TenderRecord], metadata: dict[str,
     if not finished:
         lines.extend(["Not scored: no repeat finished.", "Stability: not measured."])
     else:
-        notices: measures.Rows = [
-            {"id": record.id, "label": record.label, "label_group": record.label_group}
-            for record in records
-        ]
+        scores = score_run(records, repeats, metadata)
         results = [
             (
                 "Recall on Yes",
-                measures.recall_on_yes(notices=notices, repeats=repeats),
+                scores["Recall on Yes"],
                 f"at least {targets['recall_on_yes']:.0%}",
             ),
             (
                 "Yes to wrong asks",
-                measures.yes_to_wrong_asks(notices=notices, repeats=repeats),
+                scores["Yes to wrong asks"],
                 f"at most {targets['yes_to_wrong_asks']:.0%}",
             ),
             (
                 "Agreement",
-                measures.agreement(notices=notices, repeats=repeats),
+                scores["Agreement"],
                 f"at least {targets['agreement']:.0%}",
             ),
             (
                 "Stability",
-                measures.stability(notices=notices, repeats=repeats),
+                scores["Stability"],
                 f"at least {targets['stability']:.0%}",
             ),
             (
                 "Cost per week",
-                measures.cost_per_week(
-                    notices=notices,
-                    repeats=repeats,
-                    cost_gbp=sum(cast(list[float], metadata["repeat_costs"])),
-                    model_call_ids=cast(list[list[str]], metadata["model_call_ids"]),
-                    weeks_set=Path(cast(str, metadata["set_path"])).parent.parts[-2:]
-                    == ("data", "weeks"),
-                ),
+                scores["Cost per week"],
                 f"under £{targets['cost_per_week_gbp']:g}",
             ),
         ]

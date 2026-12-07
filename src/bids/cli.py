@@ -18,6 +18,7 @@ from bids.assess.config import Caps, ConfigError, Settings, load_settings
 from bids.assess.foundry import FoundryAssessor, deployment_from_environment
 from bids.assess.run import RunResult, new_run_id, run_assess
 from bids.dataset.load import DatasetError, load_records
+from bids.evals.compare import compare_runs
 from bids.evals.runner import rescore, run_eval
 
 AssessorFactory = Callable[[str], Assessor]
@@ -43,6 +44,9 @@ def main(
 def _eval(
     args: argparse.Namespace, assessor_factory: AssessorFactory | None, settings: Settings
 ) -> int:
+    if args.compare:
+        compare_runs(Path(args.compare[0]), Path(args.compare[1]))
+        return 0
     if args.score:
         rescore(Path(args.score))
         print(f"Report: {Path(args.score) / 'report.md'}")
@@ -194,6 +198,7 @@ def _parser() -> argparse.ArgumentParser:
     source = evaluate.add_mutually_exclusive_group(required=True)
     source.add_argument("--set", help="set name in data/")
     source.add_argument("--score", help="existing evaluation run folder")
+    source.add_argument("--compare", nargs=2, metavar=("RUN_A", "RUN_B"), help="compare two runs")
     evaluate.add_argument("--repeats", type=int, default=3, help="number of repeats (default 3)")
     evaluate.add_argument("--max-notices", type=int, help="notices sent to the model (cap)")
     evaluate.add_argument("--max-cost", type=float, help="model spend in pounds (cap)")
