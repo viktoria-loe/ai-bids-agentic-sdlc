@@ -1,6 +1,10 @@
 """Load a set from its JSONL file (record 0003)."""
 
 import json
+import os
+import tempfile
+from dataclasses import asdict
+from datetime import date
 from pathlib import Path
 from typing import cast
 
@@ -44,6 +48,30 @@ def load_records(path: Path) -> list[TenderRecord]:
     except UnicodeDecodeError as error:
         raise DatasetError(path, None, "not UTF-8 text: save the file as UTF-8") from error
     return records
+
+
+def write_records(path: Path, records: list[TenderRecord]) -> None:
+    """Replace a set in one step after writing the complete new file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, delete=False
+        ) as file:
+            temporary = file.name
+            for record in records:
+                line = json.dumps(asdict(record), default=_json_date, ensure_ascii=False)
+                file.write(line + "\n")
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            Path(temporary).unlink(missing_ok=True)
+
+
+def _json_date(value: object) -> str:
+    if isinstance(value, date):
+        return value.isoformat()
+    raise TypeError(f"cannot serialize {type(value).__name__}")
 
 
 def _parse_line(path: Path, number: int, text: str) -> TenderRecord:
