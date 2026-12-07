@@ -1,0 +1,44 @@
+"""The one config file with the caps, prices and rule filter (#30)."""
+
+from pathlib import Path
+
+import pytest
+
+from bids.assess.config import Caps, ConfigError, Price, load_settings
+
+
+def test_the_committed_defaults_load() -> None:
+    settings = load_settings()
+
+    assert settings.caps == Caps(max_notices=200, max_cost_gbp=2.0)
+    assert settings.rule_filter.cpv_prefixes == ("72", "48")
+    assert "AI" in settings.rule_filter.team_words
+
+
+def test_a_price_turns_tokens_into_pounds() -> None:
+    price = Price(input_per_million_gbp=0.20, output_per_million_gbp=0.80)
+
+    assert price.cost(tokens_in=1_000_000, tokens_out=500_000) == pytest.approx(0.60)
+
+
+def test_a_deployment_with_no_price_cannot_run(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text(
+        "[caps]\nmax_notices = 5\nmax_cost_gbp = 0.5\n"
+        '[rule_filter]\ncpv_prefixes = ["72"]\nteam_words = ["AI"]\n'
+        "[prices.priced]\ninput_per_million_gbp = 0.2\noutput_per_million_gbp = 0.8\n",
+        encoding="utf-8",
+    )
+    settings = load_settings(path)
+
+    assert settings.price_for("priced") == Price(0.2, 0.8)
+    with pytest.raises(ConfigError, match='no price for deployment "unpriced"'):
+        settings.price_for("unpriced")
+
+
+def test_a_config_file_missing_a_setting_names_it(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text("[caps]\nmax_notices = 5\n", encoding="utf-8")
+
+    with pytest.raises(ConfigError, match="max_cost_gbp"):
+        load_settings(path)
