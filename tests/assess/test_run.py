@@ -1,0 +1,166 @@
+"""One `bids assess` run: filter, caps, verdicts and the run log (records 0005, #30)."""
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from bids.assess.config import Caps, Price, RuleFilterSettings
+from bids.assess.fake import FakeAssessor
+from bids.assess.run import RUN_LOG_KEYS, RunResult, new_run_id, run_assess
+from bids.dataset.record import TenderRecord
+
+RULES = RuleFilterSettings(cpv_prefixes=("72",), team_words=("AI",))
+PRICE = Price(input_per_million_gbp=1.0, output_per_million_gbp=5.0)
+# The fake uses 1,000 tokens in and 200 out: 0.001 + 0.001 = £0.002 a notice.
+NOTICE_COST = 0.002
+
+
+def kept(n: int) -> TenderRecord:
+    return TenderRecord(
+        id=f"kept-{n}", source="fixture", title="Data work", cpv_codes=("72000000",)
+    )
+
+
+def dropped(n: int) -> TenderRecord:
+    return TenderRecord(id=f"dropped-{n}", source="fixture", title="Roof works")
+
+
+def run(
+    tmp_path: Path,
+    records: list[TenderRecord],
+    *,
+    assessor: FakeAssessor | None = None,
+    caps: Caps | None = None,
+) -> RunResult:
+    return run_assess(
+        records,
+        assessor or FakeAssessor(),
+        caps=caps or Caps(max_notices=100, max_cost_gbp=10.0),
+        rule_filter=RULES,
+        price=PRICE,
+        runs_dir=tmp_path / "runs",
+        run_id="20261207T100000Z-abcd",
+        options={"file": "notices.jsonl", "deployment": "test-deployment"},
+        commit="abc1234",
+    )
+
+
+def verdict_lines(result: RunResult) -> list[dict[str, object]]:
+    lines = (result.run_dir / "verdicts.jsonl").read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines]
+
+
+def log_entries(result: RunResult) -> list[dict[str, object]]:
+    lines = (result.run_dir / "run.log").read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines]
+
+
+def test_writes_one_verdict_line_per_notice(tmp_path: Path) -> None:
+    result = run(tmp_path, [kept(1), dropped(1), kept(2)])
+
+    assert result.run_dir == tmp_path / "runs" / "20261207T100000Z-abcd"
+    assert verdict_lines(result) == [
+        {"id": "kept-1", "verdict": "Yes", "score": 80, "reasons": ["Fake: fits the profile."]},
+        {"id": "dropped-1", "verdict": "No", "score": 0, "reasons": ["rule filter"]},
+        {"id": "kept-2", "verdict": "Yes", "score": 80, "reasons": ["Fake: fits the profile."]},
+    ]
+    assert (result.read, result.kept, result.assessed, result.errors) == (3, 2, 2, 0)
+    assert result.stopped_by is None
+
+
+def test_the_rule_filter_drops_without_calling_the_model(tmp_path: Path) -> None:
+    fake = FakeAssessor()
+
+    run(tmp_path, [dropped(1), kept(1), dropped(2)], assessor=fake)
+
+    assert fake.calls == ["kept-1"]
+
+
+def test_output_that_does_not_fit_is_an_error_and_the_run_carries_on(tmp_path: Path) -> None:
+    fake = FakeAssessor(answers={"kept-1": "I think Yes"})
+
+    result = run(tmp_path, [kept(1), kept(2)], assessor=fake)
+
+    first, second = verdict_lines(result)
+    assert first["verdict"] == "error"
+    assert first["score"] is None
+    assert str(first["reasons"]).startswith("['model output did not fit the schema")
+    assert second["verdict"] == "Yes"
+    assert (result.assessed, result.errors) == (2, 1)
+
+
+def test_the_notice_cap_stops_the_run_and_says_so(tmp_path: Path) -> None:
+    fake = FakeAssessor()
+
+    result = run(
+        tmp_path,
+        [kept(1), dropped(1), kept(2), kept(3), dropped(2)],
+        assessor=fake,
+        caps=Caps(max_notices=2, max_cost_gbp=10.0),
+    )
+
+    assert fake.calls == ["kept-1", "kept-2"]
+    assert [line["id"] for line in verdict_lines(result)] == ["kept-1", "dropped-1", "kept-2"]
+    assert result.stopped_by == "max_notices"
+    assert log_entries(result)[-1]["stopped_by"] == "max_notices"
+
+
+def test_the_spend_cap_stops_the_run_before_the_next_call(tmp_path: Path) -> None:
+    fake = FakeAssessor()
+
+    result = run(
+        tmp_path,
+        [kept(n) for n in range(10)],
+        assessor=fake,
+        caps=Caps(max_notices=100, max_cost_gbp=2.5 * NOTICE_COST),
+    )
+
+    # Under the cap before the third call, over it after: at most one notice over.
+    assert len(fake.calls) == 3
+    assert result.stopped_by == "max_cost"
+    assert result.cost_gbp == pytest.approx(3 * NOTICE_COST)
+    assert len(verdict_lines(result)) == 3
+
+
+def test_tokens_and_cost_are_summed(tmp_path: Path) -> None:
+    result = run(tmp_path, [kept(1), kept(2), dropped(1)])
+
+    assert (result.tokens_in, result.tokens_out) == (2000, 400)
+    assert result.cost_gbp == pytest.approx(2 * NOTICE_COST)
+
+
+def test_the_run_log_records_the_run_and_nothing_else(tmp_path: Path) -> None:
+    result = run(tmp_path, [kept(1), dropped(1)], assessor=FakeAssessor(answers={"kept-1": "?"}))
+
+    entries = log_entries(result)
+    assert [entry["event"] for entry in entries] == ["start", "notice_error", "end"]
+    for entry in entries:
+        assert set(entry) <= RUN_LOG_KEYS
+    start, _, end = entries
+    assert start["run_id"] == "20261207T100000Z-abcd"
+    assert start["command"] == "assess"
+    assert start["commit"] == "abc1234"
+    assert start["options"] == {"file": "notices.jsonl", "deployment": "test-deployment"}
+    assert end == {
+        "event": "end",
+        "time": end["time"],
+        "run_id": "20261207T100000Z-abcd",
+        "read": 2,
+        "kept": 1,
+        "assessed": 1,
+        "errors": 1,
+        "tokens_in": 1000,
+        "tokens_out": 200,
+        "cost_gbp": pytest.approx(NOTICE_COST),
+        "stopped_by": None,
+    }
+
+
+def test_run_ids_sort_by_time() -> None:
+    earlier = new_run_id(datetime(2026, 12, 7, 9, 59, 59, tzinfo=UTC))
+    later = new_run_id(datetime(2026, 12, 7, 10, 0, 0, tzinfo=UTC))
+
+    assert earlier.startswith("20261207T095959Z-")
+    assert earlier < later
