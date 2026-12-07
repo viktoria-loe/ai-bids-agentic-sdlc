@@ -8,12 +8,13 @@ The product does four things: fetch notices from sources, hold them as datasets,
 
 ## Decision
 
-- All product code lives under `src/bids/`, in four packages and one entry point:
+- All product code lives under `src/bids/`, in four packages and the command's two entry points:
   - `sources/`: fetching notices from outside, such as the Find a Tender API, and writing them as datasets
   - `dataset/`: the tender record, loading and saving sets, labels, and the dev and hold-out split
   - `assess/`: the rule filter, the `Assessor` interface and its implementations, prompts and caps
   - `evals/`: the measures, the LLM judge, reports and the Foundry upload
   - `cli.py`: the `bids` command; it parses arguments and calls the packages, and holds no logic of its own
+  - `__main__.py`: `python -m bids`, for machines that block the `bids` launcher; it only calls `cli.main` (#58)
 - `assess/` imports nothing from `sources/`. The assessor works only on records from `dataset/`.
 - `dataset/` imports nothing from `sources/`, `assess/` or `evals/`.
 - `evals/` may import from `dataset/` and `assess/`; nothing imports from `evals/` but `cli.py`.
