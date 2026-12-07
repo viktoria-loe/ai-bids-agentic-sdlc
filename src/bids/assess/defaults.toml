@@ -1,0 +1,28 @@
+# The one config file for `bids` runs (#30). Change a default here, not in code.
+
+# Per-run caps (record 0005). A run stops at either and says which.
+[caps]
+# Notices sent to the model, after the rule filter. Override with --max-notices.
+max_notices = 200
+# Model spend in pounds, checked before each call. Override with --max-cost.
+max_cost_gbp = 2.0
+
+# The code step before the assessor (glossary). A notice is kept when one of
+# its CPV codes starts with a prefix, or its title holds a team word (whole
+# word, any case). #32 moves the team words into each team's profile.
+[rule_filter]
+cpv_prefixes = ["72", "48"]
+team_words = [
+    "AI",
+    "artificial intelligence",
+    "machine learning",
+    "LLM",
+    "generative",
+    "Copilot",
+    "Azure",
+    "chatbot",
+]
+
+# Pounds per million tokens, by model deployment name (BIDS_MODEL_DEPLOYMENT).
+# A deployment with no price here cannot run: its spend cap could not be kept.
+[prices]
