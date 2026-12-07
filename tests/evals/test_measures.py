@@ -51,6 +51,7 @@ def test_recall_on_yes_and_surfaced_average_over_repeats() -> None:
         "count": 2,
         "labelled": 2,
         "unlabelled": 1,
+        "errors": 1,
     }
 
 
@@ -69,9 +70,9 @@ def test_agreement_maps_fit_but_not_bid_and_errors_never_agree() -> None:
 
 def test_stability_includes_unlabelled_and_errors_are_unstable() -> None:
     result = measures.stability(notices=NOTICES, repeats=REPEATS)
-    assert result == {"value": 1 / 5, "count": 5, "labelled": 4, "unlabelled": 1}
+    assert result == {"value": 1 / 5, "count": 5, "labelled": 4, "unlabelled": 1, "errors": 1}
     errors: measures.Repeats = [[{"id": "d", "verdict": "error"}]] * 3
-    assert measures.stability(notices=NOTICES, repeats=errors)["value"] == 0
+    assert measures.stability(notices=[NOTICES[3]], repeats=errors)["value"] == 0
 
 
 def test_stability_needs_at_least_three_repeats() -> None:
@@ -92,6 +93,7 @@ def test_weekly_cost_uses_model_calls_and_not_all_notices() -> None:
         "labelled": 2,
         "unlabelled": 1,
         "model_calls": 6,
+        "errors": 1,
     }
     assert measures.cost_per_week(
         notices=NOTICES, repeats=REPEATS, cost_gbp=0.12, model_call_ids=MODEL_CALL_IDS
@@ -116,13 +118,81 @@ def test_empty_bases_and_unlabelled_wrong_asks() -> None:
         measures.cost_per_week(notices=notices, repeats=repeats, cost_gbp=0, model_call_ids=[[]])[
             "value"
         ]
-        == "no labelled notices"
+        == "no notices"
     )
 
 
-def test_missing_verdict_is_not_stable() -> None:
-    repeats = [REPEATS[0], REPEATS[1], REPEATS[2][:-1]]
-    assert measures.stability(notices=NOTICES, repeats=repeats)["value"] == 0
+@pytest.mark.parametrize("repeat_index", [0, 1, 2])
+@pytest.mark.parametrize("every_repeat", [False, True])
+def test_missing_verdicts_reject_every_measure(repeat_index: int, every_repeat: bool) -> None:
+    notices: measures.Rows = [
+        {"id": "easy", "label": "Yes"},
+        {"id": "hard", "label": "Yes"},
+        {"id": "no1", "label": "No"},
+    ]
+    full: measures.Rows = [
+        {"id": "easy", "verdict": "Yes"},
+        {"id": "hard", "verdict": "No"},
+        {"id": "no1", "verdict": "No"},
+    ]
+    assert measures.recall_on_yes(notices=notices, repeats=[full] * 3)["value"] == 0.5
+    repeats = [full.copy() for _ in range(3)]
+    if every_repeat:
+        repeats = [full[:1] for _ in range(3)]
+    else:
+        repeats[repeat_index] = full[:1]
+    for evaluator in (
+        measures.recall_on_yes,
+        measures.yes_to_wrong_asks,
+        measures.agreement,
+        measures.stability,
+    ):
+        with pytest.raises(ValueError) as exc:
+            evaluator(notices=notices, repeats=repeats)
+        assert f"repeat {1 if every_repeat else repeat_index + 1}" in str(exc.value)
+        assert "hard" in str(exc.value) and "no1" in str(exc.value)
+    with pytest.raises(ValueError) as exc:
+        measures.cost_per_week(
+            notices=notices, repeats=repeats, cost_gbp=0, model_call_ids=[[], [], []]
+        )
+    assert f"repeat {1 if every_repeat else repeat_index + 1}" in str(exc.value)
+    assert "hard" in str(exc.value) and "no1" in str(exc.value)
+
+
+def test_empty_stability_and_cost_bases_are_no_notices() -> None:
+    assert measures.stability(notices=[], repeats=[[], [], []])["value"] == "no notices"
+    assert (
+        measures.cost_per_week(notices=[], repeats=[[]], cost_gbp=0, model_call_ids=[[]])["value"]
+        == "no notices"
+    )
+
+
+def test_missing_unlabelled_notice_is_rejected() -> None:
+    repeats = [repeat[:-1] for repeat in REPEATS]
+    with pytest.raises(ValueError, match="repeat 1.*e"):
+        measures.agreement(notices=NOTICES, repeats=repeats)
+
+
+def test_every_measure_counts_all_error_verdicts() -> None:
+    notices: measures.Rows = [{"id": "a", "label": "Yes"}, {"id": "b", "label": None}]
+    repeats: measures.Repeats = [
+        [{"id": "a", "verdict": "error"}, {"id": "b", "verdict": "error"}],
+        [{"id": "a", "verdict": "Yes"}, {"id": "b", "verdict": "error"}],
+        [{"id": "a", "verdict": "No"}, {"id": "b", "verdict": "No"}],
+    ]
+    for evaluator in (
+        measures.recall_on_yes,
+        measures.yes_to_wrong_asks,
+        measures.agreement,
+        measures.stability,
+    ):
+        assert evaluator(notices=notices, repeats=repeats)["errors"] == 3
+    assert (
+        measures.cost_per_week(
+            notices=notices, repeats=repeats, cost_gbp=0, model_call_ids=[[], [], []]
+        )["errors"]
+        == 3
+    )
 
 
 def test_evaluators_work_with_azure_evaluate(tmp_path: Path) -> None:
@@ -157,3 +227,5 @@ def test_evaluators_work_with_azure_evaluate(tmp_path: Path) -> None:
     assert row["outputs.agreement.value"] == pytest.approx(7 / 12)
     assert row["outputs.stability.value"] == pytest.approx(1 / 5)
     assert row["outputs.cost.value"] == pytest.approx(2.12)
+    for name in ("recall", "wrong", "agreement", "stability", "cost"):
+        assert row[f"outputs.{name}.errors"] == 1

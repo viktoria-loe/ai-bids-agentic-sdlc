@@ -7,8 +7,9 @@ verdict objects from verdicts.jsonl. Pass the whole run as one row to Azure's
 
 ``count`` is the number of distinct notices in the measure's base, ``labelled``
 is the number of labelled notices in that base, and ``unlabelled`` counts
-distinct assessed notices without a label. Missing verdicts are not treated as
-negative verdicts; an incomplete repeat makes a notice unstable.
+distinct assessed notices without a label. ``errors`` counts error verdicts
+across repeats. Every repeat must contain a verdict for every notice; an
+incomplete run raises ValueError instead of scoring a partial set.
 """
 
 from collections.abc import Callable
@@ -40,7 +41,7 @@ def _run(
 
     assessed: set[str] = set()
     verdicts: list[dict[str, str]] = []
-    for repeat in repeats:
+    for repeat_number, repeat in enumerate(repeats, start=1):
         answers: dict[str, str] = {}
         for row in repeat:
             notice_id, verdict = row.get("id"), row.get("verdict")
@@ -50,6 +51,9 @@ def _run(
                 raise ValueError("invalid verdict")
             answers[notice_id] = verdict
             assessed.add(notice_id)
+        missing = sorted(by_id.keys() - answers.keys())
+        if missing:
+            raise ValueError(f"repeat {repeat_number} missing verdicts for notice IDs: {missing}")
         verdicts.append(answers)
     return by_id, verdicts, assessed
 
@@ -62,6 +66,10 @@ def _counts(notices: dict[str, dict[str, object]], assessed: set[str]) -> tuple[
 def _label_score(notice: dict[str, object]) -> object:
     label = notice.get("label")
     return "Yes" if label == "Fit but not bid" else label
+
+
+def _errors(verdicts: list[dict[str, str]]) -> int:
+    return sum(verdict == "error" for repeat in verdicts for verdict in repeat.values())
 
 
 def _quality(
@@ -88,6 +96,7 @@ def _quality(
         "count": len(base),
         "labelled": len(base),
         "unlabelled": unlabelled,
+        "errors": _errors(verdicts),
     }
     if surfaced:
         result["surfaced"] = (
@@ -135,7 +144,7 @@ def stability(*, notices: Rows, repeats: Repeats) -> Result:
     if len(repeats) < 3:
         value = "not measured"
     elif not assessed:
-        value = "no labelled notices"
+        value = "no notices"
     else:
         stable = sum(
             all(repeat.get(i) == verdicts[0].get(i) for repeat in verdicts)
@@ -143,7 +152,13 @@ def stability(*, notices: Rows, repeats: Repeats) -> Result:
             for i in assessed
         )
         value = stable / len(assessed)
-    return {"value": value, "count": len(assessed), "labelled": labelled, "unlabelled": unlabelled}
+    return {
+        "value": value,
+        "count": len(assessed),
+        "labelled": labelled,
+        "unlabelled": unlabelled,
+        "errors": _errors(verdicts),
+    }
 
 
 def cost_per_week(
@@ -174,7 +189,7 @@ def cost_per_week(
     if cost_gbp < 0 or weekly_model_notices < 0:
         raise ValueError("cost and model call counts must not be negative")
     if model_calls == 0:
-        value: float | str = "no labelled notices"
+        value: float | str = "no notices"
     elif weeks_set:
         if not repeats:
             raise ValueError("a weeks-set cost needs at least one repeat")
@@ -187,4 +202,5 @@ def cost_per_week(
         "labelled": labelled,
         "unlabelled": unlabelled,
         "model_calls": model_calls,
+        "errors": _errors(verdicts),
     }
