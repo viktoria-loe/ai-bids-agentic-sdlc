@@ -133,3 +133,104 @@ def test_a_bad_set_file_fails_with_its_file_and_line(
 
     assert code == 1
     assert f'{bad}:1: missing "id"' in capsys.readouterr().err
+
+
+def test_eval_runs_three_repeats_and_reports_the_fixture(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (workdir / "data" / "dev.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
+    fake = FakeAssessor(answers={"fixture-002": "bad output"})
+
+    assert (
+        main(["eval", "--set", "dev"], assessor_factory=fake_factory(fake), settings=SETTINGS) == 0
+    )
+
+    (run_dir,) = run_dirs(workdir)
+    assert len(fake.calls) == 15
+    for repeat in range(1, 4):
+        assert len((run_dir / f"repeat-{repeat}" / "verdicts.jsonl").read_text().splitlines()) == 6
+    report = (run_dir / "report.md").read_text()
+    for text in (
+        "Recall on Yes",
+        "Yes to wrong asks",
+        "Agreement",
+        "Stability",
+        "Cost per week",
+        "90%",
+        "20%",
+        "80%",
+        "£5",
+        "3 errors",
+        "Case management software",
+        "Maybe",
+        "model output did not fit",
+    ):
+        assert text in report
+    assert "Case management software" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("cap", "value", "calls", "finished"),
+    [
+        ("--max-notices", "7", 7, 1),
+        ("--max-cost", "0.013", 7, 1),
+        ("--max-notices", "2", 2, 0),
+    ],
+)
+def test_eval_caps_apply_across_repeats(
+    workdir: Path,
+    capsys: pytest.CaptureFixture[str],
+    cap: str,
+    value: str,
+    calls: int,
+    finished: int,
+) -> None:
+    (workdir / "data" / "dev.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
+    fake = FakeAssessor()
+
+    assert (
+        main(
+            ["eval", "--set", "dev", cap, value],
+            assessor_factory=fake_factory(fake),
+            settings=SETTINGS,
+        )
+        == 0
+    )
+
+    (run_dir,) = run_dirs(workdir)
+    report = (run_dir / "report.md").read_text()
+    assert len(fake.calls) == calls
+    assert cap in capsys.readouterr().out
+    assert cap in report
+    assert f"repeat {finished + 1}" in report
+    assert "not measured" in report
+    assert ("not scored" in report) == (finished == 0)
+
+
+def test_eval_rescore_reads_new_labels_without_assessor(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dataset = workdir / "data" / "dev.jsonl"
+    dataset.write_text(FIXTURE.read_text(), encoding="utf-8")
+    fake = FakeAssessor()
+    assert (
+        main(["eval", "--set", "dev"], assessor_factory=fake_factory(fake), settings=SETTINGS) == 0
+    )
+    (run_dir,) = run_dirs(workdir)
+    before = (run_dir / "report.md").read_text()
+    rows = [json.loads(line) for line in dataset.read_text().splitlines()]
+    rows[-1]["label"] = "No"
+    dataset.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    monkeypatch.delenv("BIDS_MODEL_DEPLOYMENT")
+
+    def no_assessor(_profile: str) -> Assessor:
+        raise AssertionError("rescoring must not create an assessor")
+
+    assert (
+        main(["eval", "--score", str(run_dir)], assessor_factory=no_assessor, settings=SETTINGS)
+        == 0
+    )
+    after = (run_dir / "report.md").read_text()
+    assert len(fake.calls) == 15
+    assert "Website accessibility" not in before
+    assert "Website accessibility" in after

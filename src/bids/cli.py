@@ -16,6 +16,7 @@ from bids.assess.config import Caps, ConfigError, Settings, load_settings
 from bids.assess.foundry import FoundryAssessor, deployment_from_environment
 from bids.assess.run import RunResult, new_run_id, run_assess
 from bids.dataset.load import DatasetError, load_records
+from bids.evals.runner import rescore, run_eval
 
 AssessorFactory = Callable[[str], Assessor]
 
@@ -29,10 +30,67 @@ def main(
     """Run `bids`; returns the exit code. Tests pass a fake assessor and settings."""
     args = _parser().parse_args(argv)
     try:
+        if args.command == "eval":
+            return _eval(args, assessor_factory, settings or load_settings())
         return _assess(args, assessor_factory, settings or load_settings())
-    except (ConfigError, DatasetError) as error:
-        print(f"bids assess: {error}", file=sys.stderr)
+    except (ConfigError, DatasetError, OSError, ValueError) as error:
+        print(f"bids {args.command}: {error}", file=sys.stderr)
         return 1
+
+
+def _eval(
+    args: argparse.Namespace, assessor_factory: AssessorFactory | None, settings: Settings
+) -> int:
+    if args.score:
+        rescore(Path(args.score))
+        print(f"Report: {Path(args.score) / 'report.md'}")
+        return 0
+    if not args.set.isidentifier() or not args.set.isascii():
+        raise ConfigError("set must be a simple name")
+    if args.repeats < 1:
+        raise ConfigError("--repeats must be at least 1")
+    file = Path("data") / f"{args.set}.jsonl"
+    records = load_records(file)
+    profile_path = Path(args.profile)
+    if not profile_path.is_file():
+        raise ConfigError(f"no team profile at {args.profile}: write it there (data/README.md)")
+    profile = profile_path.read_text(encoding="utf-8")
+    deployment = deployment_from_environment()
+    price = settings.price_for(deployment)
+    caps = Caps(
+        max_notices=args.max_notices if args.max_notices is not None else settings.caps.max_notices,
+        max_cost_gbp=args.max_cost if args.max_cost is not None else settings.caps.max_cost_gbp,
+    )
+    run_id = new_run_id()
+    runs_dir = Path(args.runs_dir)
+    try:
+        run_dir = run_eval(
+            records,
+            (assessor_factory or _foundry_assessor)(profile),
+            set_path=file,
+            repeats=args.repeats,
+            caps=caps,
+            rule_filter=settings.rule_filter,
+            price=price,
+            runs_dir=runs_dir,
+            run_id=run_id,
+            deployment=deployment,
+            commit=_commit(),
+        )
+    except Exception as error:
+        print(
+            f"bids eval: run {run_id} failed ({type(error).__name__}); "
+            f"the full error is in {runs_dir / run_id / 'run.log'}",
+            file=sys.stderr,
+        )
+        return 1
+    import json
+
+    metadata = json.loads((run_dir / "eval.json").read_text(encoding="utf-8"))
+    if metadata["stopped_by"]:
+        print(f"Stopped by --{metadata['stopped_by'].replace('_', '-')}")
+    print(f"Run {run_id}; Report: {run_dir / 'report.md'}")
+    return 0
 
 
 def _assess(
@@ -118,4 +176,13 @@ def _parser() -> argparse.ArgumentParser:
     assess.add_argument("--max-cost", type=float, help="model spend in pounds (cap)")
     assess.add_argument("--profile", default="data/profile.md", help="the team profile")
     assess.add_argument("--runs-dir", default="runs", help="where run folders go")
+    evaluate = commands.add_parser("eval", help="Evaluate a set or rescore an existing run.")
+    source = evaluate.add_mutually_exclusive_group(required=True)
+    source.add_argument("--set", help="set name in data/")
+    source.add_argument("--score", help="existing evaluation run folder")
+    evaluate.add_argument("--repeats", type=int, default=3, help="number of repeats (default 3)")
+    evaluate.add_argument("--max-notices", type=int, help="notices sent to the model (cap)")
+    evaluate.add_argument("--max-cost", type=float, help="model spend in pounds (cap)")
+    evaluate.add_argument("--profile", default="data/profile.md", help="the team profile")
+    evaluate.add_argument("--runs-dir", default="runs", help="where run folders go")
     return parser

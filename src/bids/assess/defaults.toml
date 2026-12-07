@@ -7,6 +7,13 @@ max_notices = 200
 # Model spend in pounds, checked before each call. Override with --max-cost.
 max_cost_gbp = 2.0
 
+[targets]
+recall_on_yes = 0.90
+yes_to_wrong_asks = 0.20
+agreement = 0.80
+stability = 0.90
+cost_per_week_gbp = 5.0
+
 # The code step before the assessor (glossary). A notice is kept when one of
 # its CPV codes starts with a prefix, or its title holds a team word (whole
 # word, any case). #32 moves the team words into each team's profile.
