@@ -51,7 +51,10 @@ def test_bids_assess_runs_the_fixture_end_to_end(
 
     assert code == 0
     (run_dir,) = run_dirs(workdir)
-    lines = [json.loads(line) for line in (run_dir / "verdicts.jsonl").read_text().splitlines()]
+    lines = [
+        json.loads(line)
+        for line in (run_dir / "verdicts.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
     assert [line["id"] for line in lines] == [f"fixture-00{n}" for n in range(1, 7)]
     assert lines[2] == {
         "id": "fixture-003",
@@ -138,7 +141,9 @@ def test_a_bad_set_file_fails_with_its_file_and_line(
 def test_eval_runs_three_repeats_and_reports_the_fixture(
     workdir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (workdir / "data" / "dev.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
+    (workdir / "data" / "dev.jsonl").write_text(
+        FIXTURE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     fake = FakeAssessor(answers={"fixture-002": "bad output"})
 
     assert (
@@ -148,8 +153,15 @@ def test_eval_runs_three_repeats_and_reports_the_fixture(
     (run_dir,) = run_dirs(workdir)
     assert len(fake.calls) == 15
     for repeat in range(1, 4):
-        assert len((run_dir / f"repeat-{repeat}" / "verdicts.jsonl").read_text().splitlines()) == 6
-    report = (run_dir / "report.md").read_text()
+        assert (
+            len(
+                (run_dir / f"repeat-{repeat}" / "verdicts.jsonl")
+                .read_text(encoding="utf-8")
+                .splitlines()
+            )
+            == 6
+        )
+    report = (run_dir / "report.md").read_text(encoding="utf-8")
     for text in (
         "Recall on Yes",
         "Yes to wrong asks",
@@ -185,7 +197,9 @@ def test_eval_caps_apply_across_repeats(
     calls: int,
     finished: int,
 ) -> None:
-    (workdir / "data" / "dev.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
+    (workdir / "data" / "dev.jsonl").write_text(
+        FIXTURE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     fake = FakeAssessor()
 
     assert (
@@ -198,7 +212,7 @@ def test_eval_caps_apply_across_repeats(
     )
 
     (run_dir,) = run_dirs(workdir)
-    report = (run_dir / "report.md").read_text()
+    report = (run_dir / "report.md").read_text(encoding="utf-8")
     assert len(fake.calls) == calls
     assert cap in capsys.readouterr().out
     assert cap in report
@@ -213,14 +227,14 @@ def test_eval_rescore_reads_new_labels_without_assessor(
     workdir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     dataset = workdir / "data" / "dev.jsonl"
-    dataset.write_text(FIXTURE.read_text(), encoding="utf-8")
+    dataset.write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
     fake = FakeAssessor()
     assert (
         main(["eval", "--set", "dev"], assessor_factory=fake_factory(fake), settings=SETTINGS) == 0
     )
     (run_dir,) = run_dirs(workdir)
-    before = (run_dir / "report.md").read_text()
-    rows = [json.loads(line) for line in dataset.read_text().splitlines()]
+    before = (run_dir / "report.md").read_text(encoding="utf-8")
+    rows = [json.loads(line) for line in dataset.read_text(encoding="utf-8").splitlines()]
     rows[-1]["label"] = "No"
     dataset.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     monkeypatch.delenv("BIDS_MODEL_DEPLOYMENT")
@@ -232,7 +246,7 @@ def test_eval_rescore_reads_new_labels_without_assessor(
         main(["eval", "--score", str(run_dir)], assessor_factory=no_assessor, settings=SETTINGS)
         == 0
     )
-    after = (run_dir / "report.md").read_text()
+    after = (run_dir / "report.md").read_text(encoding="utf-8")
     assert len(fake.calls) == 15
     assert "Website accessibility" not in before
     assert "Website accessibility" in after
@@ -241,7 +255,7 @@ def test_eval_rescore_reads_new_labels_without_assessor(
 def test_eval_weeks_set_reports_actual_cost_per_repeat(workdir: Path) -> None:
     weeks = workdir / "data" / "weeks"
     weeks.mkdir()
-    (weeks / "2026-11-30.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
+    (weeks / "2026-11-30.jsonl").write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
     fake = FakeAssessor()
 
     assert (
@@ -254,10 +268,10 @@ def test_eval_weeks_set_reports_actual_cost_per_repeat(workdir: Path) -> None:
     )
     (run_dir,) = run_dirs(workdir)
     assert len(fake.calls) == 15
-    report = (run_dir / "report.md").read_text()
+    report = (run_dir / "report.md").read_text(encoding="utf-8")
     assert "Cost per week: £0.0100" in report
     assert main(["eval", "--score", str(run_dir)], settings=SETTINGS) == 0
-    assert "Cost per week: £0.0100" in (run_dir / "report.md").read_text()
+    assert "Cost per week: £0.0100" in (run_dir / "report.md").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize(
