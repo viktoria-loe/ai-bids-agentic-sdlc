@@ -97,6 +97,79 @@ def test_duplicate_and_conflict_with_and_without_replace(
     assert "1 replaced" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    ("field", "value"), [("label_group", "wrong-ask"), ("label_reason", "New reason")]
+)
+def test_changed_label_details_conflict_until_replaced(
+    files: tuple[Path, Path, Path],
+    capsys: pytest.CaptureFixture[str],
+    field: str,
+    value: str,
+) -> None:
+    source, csv_path, target = files
+    row = {"id": "n-1", "label": "No", "labeller": "tester"}
+    write_csv(csv_path, [row])
+    assert invoke(source, csv_path) == 0
+    original = target.read_bytes()
+    row[field] = value
+    write_csv(csv_path, [row])
+    assert invoke(source, csv_path) == 0
+    assert target.read_bytes() == original
+    assert "1 conflicts" in capsys.readouterr().out
+    assert invoke(source, csv_path, "--replace") == 0
+    assert getattr(load_records(target)[0], field) == value
+    assert "1 replaced" in capsys.readouterr().out
+
+
+def test_escaped_id_imports_the_original_source_notice(files: tuple[Path, Path, Path]) -> None:
+    source, csv_path, target = files
+    source.write_text(
+        json.dumps({"id": "=id", "source": "fixture", "title": "=Synthetic"}) + "\n",
+        encoding="utf-8",
+    )
+    write_csv(csv_path, [{"id": "'=id", "label": "Yes", "labeller": "tester"}])
+    assert invoke(source, csv_path) == 0
+    (record,) = load_records(target)
+    assert (record.id, record.title) == ("=id", "=Synthetic")
+
+
+def test_ambiguous_escaped_id_does_not_import_wrong_notice(
+    files: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, csv_path, target = files
+    source.write_text(
+        "".join(
+            json.dumps({"id": notice_id, "source": "fixture", "title": "Synthetic"}) + "\n"
+            for notice_id in ("=id", "'=id")
+        ),
+        encoding="utf-8",
+    )
+    write_csv(csv_path, [{"id": "'=id", "label": "Yes", "labeller": "tester"}])
+    assert invoke(source, csv_path) == 1
+    assert not target.exists()
+    assert f"{csv_path}:2:" in capsys.readouterr().err
+
+
+def test_error_row_counts_csv_records_not_lines(
+    files: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, csv_path, target = files
+    with csv_path.open("w", encoding="utf-8", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=[*FIELDS, "reasons"])
+        writer.writeheader()
+        writer.writerows(
+            [
+                {"id": "n-1", "label": "No", "labeller": "tester", "reasons": "one\ntwo"},
+                {"id": "n-2", "label": "", "reasons": "one\ntwo"},
+                {"id": "n-2", "label": "No", "labeller": "tester", "reasons": "one\ntwo"},
+                {"id": "n-1", "label": "bad", "labeller": "tester", "reasons": "one\ntwo"},
+            ]
+        )
+    assert invoke(source, csv_path) == 1
+    assert f"{csv_path}:5: invalid label" in capsys.readouterr().err
+    assert not target.exists()
+
+
 def test_an_existing_unlabelled_notice_can_receive_a_label(files: tuple[Path, Path, Path]) -> None:
     source, csv_path, target = files
     target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")

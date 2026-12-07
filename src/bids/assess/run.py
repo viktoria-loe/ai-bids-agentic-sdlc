@@ -17,6 +17,7 @@ from typing import IO, Literal
 from bids.assess.assessor import Assessment, Assessor
 from bids.assess.config import Caps, Price, RuleFilterSettings
 from bids.assess.rule_filter import REASON, keeps
+from bids.dataset.labels import spreadsheet_safe
 from bids.dataset.record import TenderRecord
 
 Cap = Literal["max_notices", "max_cost"]
@@ -121,13 +122,13 @@ def run_assess(
                 _write(verdicts, record.id, "No", 0, [REASON])
                 labels.writerow(
                     [
-                        record.id,
-                        record.title,
-                        record.buyer,
-                        record.url,
+                        spreadsheet_safe(record.id),
+                        spreadsheet_safe(record.title),
+                        spreadsheet_safe(record.buyer or ""),
+                        spreadsheet_safe(record.url or ""),
                         "No",
                         0,
-                        REASON,
+                        spreadsheet_safe(REASON),
                         "",
                         "",
                         "",
@@ -152,13 +153,13 @@ def run_assess(
                 _write(verdicts, record.id, "error", None, [error])
                 labels.writerow(
                     [
-                        record.id,
-                        record.title,
-                        record.buyer,
-                        record.url,
+                        spreadsheet_safe(record.id),
+                        spreadsheet_safe(record.title),
+                        spreadsheet_safe(record.buyer or ""),
+                        spreadsheet_safe(record.url or ""),
                         "error",
                         None,
-                        error,
+                        spreadsheet_safe(error),
                         "",
                         "",
                         "",
@@ -171,13 +172,13 @@ def run_assess(
                 _write(verdicts, record.id, output.verdict, output.score, output.reasons)
                 labels.writerow(
                     [
-                        record.id,
-                        record.title,
-                        record.buyer,
-                        record.url,
+                        spreadsheet_safe(record.id),
+                        spreadsheet_safe(record.title),
+                        spreadsheet_safe(record.buyer or ""),
+                        spreadsheet_safe(record.url or ""),
                         output.verdict,
                         output.score,
-                        "\n".join(output.reasons),
+                        spreadsheet_safe("\n".join(output.reasons)),
                         "",
                         "",
                         "",

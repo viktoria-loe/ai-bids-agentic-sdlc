@@ -23,6 +23,13 @@ class ImportResult:
     conflicts: tuple[str, ...]
 
 
+def spreadsheet_safe(value: str) -> str:
+    """Prevent text from being interpreted as a spreadsheet formula."""
+    if value and value.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + value
+    return value
+
+
 def import_labels(
     csv_path: Path,
     source_path: Path,
@@ -33,6 +40,9 @@ def import_labels(
 ) -> ImportResult:
     """Validate all labelled rows, then atomically update the destination set."""
     source = {record.id: record for record in load_records(source_path)}
+    escaped_ids: dict[str, list[str]] = {}
+    for notice_id in source:
+        escaped_ids.setdefault(spreadsheet_safe(notice_id), []).append(notice_id)
     records = load_records(set_path) if set_path.exists() else []
     positions = {record.id: index for index, record in enumerate(records)}
     added = unchanged = replaced = 0
@@ -44,7 +54,7 @@ def import_labels(
             if reader.fieldnames is None or not {"id", "label"} <= set(reader.fieldnames):
                 raise DatasetError(csv_path, 1, 'CSV must have "id" and "label" columns')
             while True:
-                row_number = reader.line_num + 1
+                row_number += 1
                 try:
                     row = next(reader)
                 except StopIteration:
@@ -52,13 +62,17 @@ def import_labels(
                 label = (row.get("label") or "").strip()
                 if not label:
                     continue
-                record = _labelled_record(row, csv_path, row_number, source, labeller)
+                record = _labelled_record(row, csv_path, row_number, source, escaped_ids, labeller)
                 index = positions.get(record.id)
                 if index is None:
                     positions[record.id] = len(records)
                     records.append(record)
                     added += 1
-                elif records[index].label == record.label:
+                elif (
+                    records[index].label,
+                    records[index].label_reason,
+                    records[index].label_group,
+                ) == (record.label, record.label_reason, record.label_group):
                     unchanged += 1
                 elif records[index].label is not None and not replace_existing:
                     conflicts.append(record.id)
@@ -83,15 +97,23 @@ def _labelled_record(
     path: Path,
     number: int,
     source: dict[str, TenderRecord],
+    escaped_ids: dict[str, list[str]],
     default_labeller: str | None,
 ) -> TenderRecord:
     def field(name: str) -> str:
         value = row.get(name)
         return value.strip() if isinstance(value, str) else ""
 
-    notice_id = field("id")
-    if notice_id not in source:
+    raw_id = row.get("id")
+    notice_id = raw_id if isinstance(raw_id, str) else ""
+    candidates = set(escaped_ids.get(notice_id, []))
+    if notice_id in source:
+        candidates.add(notice_id)
+    if len(candidates) > 1:
+        raise DatasetError(path, number, "ambiguous escaped id in the --from file")
+    if not candidates:
         raise DatasetError(path, number, "id not found in the --from file")
+    notice_id = candidates.pop()
     label = field("label")
     if label not in LABELS:
         raise DatasetError(path, number, "invalid label")
