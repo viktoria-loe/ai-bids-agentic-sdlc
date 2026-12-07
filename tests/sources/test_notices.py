@@ -136,6 +136,44 @@ def test_non_pound_and_missing_optional_fields_are_empty() -> None:
     assert record.cpv_codes == ()
 
 
+def test_cpv_codes_are_distinct_in_first_occurrence_order() -> None:
+    item = release("000001-2026", "a", "2026-06-01T10:00:00Z")
+    item["tender"]["classification"] = {"scheme": "CPV", "id": "12345678"}
+    item["tender"]["items"] = [
+        {
+            "additionalClassifications": [
+                {"scheme": "CPV", "id": "87654321"},
+                {"scheme": "CPV", "id": "12345678"},
+            ]
+        },
+        {
+            "additionalClassifications": [
+                {"scheme": "CPV", "id": "87654321"},
+                {"scheme": "CPV", "id": "11111111"},
+            ]
+        },
+    ]
+    assert map_release(item).cpv_codes == ("12345678", "87654321", "11111111")
+
+
+def test_counts_reconcile_including_outside_week_releases() -> None:
+    releases = [
+        release("000001-2026", "a", "2026-05-31T22:59:59Z", "UK4"),
+        release("000002-2026", "b", "2026-06-01T10:00:00Z", "UK3"),
+        release("000003-2026", "c", "2026-06-02T10:00:00Z", "UK6"),
+        release("000004-2026", "d", "2026-06-07T23:00:00Z", "UK6"),
+    ]
+    counts = records_for_week(releases, MONDAY).counts
+    assert counts.outside_week == 2
+    assert counts.kept_by_type == {"UK3": 1}
+    assert counts.dropped_by_type == {"UK6": 1}
+    assert counts.releases_read == (
+        sum(counts.kept_by_type.values())
+        + sum(counts.dropped_by_type.values())
+        + counts.outside_week
+    )
+
+
 def test_ties_have_a_fixed_order_and_winner() -> None:
     releases = [
         release("000002-2026", "b", "2026-06-01T10:00:00Z", title="Same"),

@@ -25,12 +25,16 @@ its notices and weeks.
   either merge. Equal publish times are broken deterministically by id.
 - A record's `id` is the `ocid`, and `source` is `find-a-tender`. Its
   description has the tender description followed by each numbered lot's
-  title and description. It also has buyer, title, main and additional CPV
-  codes, value in pounds only, closing date, notice page URL and notice type.
+  title and description. It also has buyer, title, distinct main and additional
+  CPV codes in first-occurrence order, value in pounds only, closing date,
+  notice page URL and notice type. Source releases may repeat the same CPV
+  code across items (public API check, 7 Dec 2026).
   The same mapping works without a week filter for individual notices and
   linked export rows.
 - Count releases read, eligible and dropped releases by type before merging,
-  merged releases and resulting records. Type counts cover the requested week.
+  releases published outside the week, merged releases and resulting records.
+  Type counts cover the requested week; read equals kept plus dropped plus
+  outside the week.
   Return records ordered by publish instant and then id.
 
 Source: [feature #34](https://github.com/viktoria-loe/ai-bids-agentic-sdlc/issues/34),

@@ -21,6 +21,7 @@ class NoticeCounts:
     releases_read: int
     kept_by_type: dict[str, int]
     dropped_by_type: dict[str, int]
+    outside_week: int
     merged: int
     records: int
 
@@ -91,10 +92,12 @@ def _cpv_codes(tender: Mapping[str, object]) -> tuple[str, ...]:
     for item in _objects(tender.get("items")):
         classifications.extend(_objects(item.get("additionalClassifications")))
     return tuple(
-        code
-        for classification in classifications
-        if classification.get("scheme") == "CPV"
-        if (code := _text(classification.get("id"))) is not None
+        dict.fromkeys(
+            code
+            for classification in classifications
+            if classification.get("scheme") == "CPV"
+            if (code := _text(classification.get("id"))) is not None
+        )
     )
 
 
@@ -133,12 +136,14 @@ def _normalize(text: str) -> str:
 def records_for_week(releases: Iterable[Mapping[str, object]], monday: date) -> NoticeResult:
     """Select a UK week, count types, then merge by ocid and exact buyer/title.
 
-    Type counts describe releases in the week before merging. Merged counts
-    every eligible release removed by either deduplication step.
+    Type counts describe releases in the week before merging; outside_week
+    counts all releases outside it regardless of type. Merged counts every
+    eligible release removed by either deduplication step.
     """
     if monday.weekday() != 0:
         raise ValueError("week must start on a Monday")
     read = 0
+    outside_week = 0
     kept: Counter[str] = Counter()
     dropped: Counter[str] = Counter()
     by_id: dict[str, tuple[datetime, str, TenderRecord]] = {}
@@ -147,6 +152,7 @@ def records_for_week(releases: Iterable[Mapping[str, object]], monday: date) -> 
         document = _document(release)
         published = _published(release, document)
         if not monday <= published.astimezone(_UK).date() < monday + timedelta(days=7):
+            outside_week += 1
             continue
         notice_type = _text(document.get("noticeType")) or "no notice type"
         if notice_type not in _OPPORTUNITY_TYPES:
@@ -185,6 +191,7 @@ def records_for_week(releases: Iterable[Mapping[str, object]], monday: date) -> 
             releases_read=read,
             kept_by_type=dict(sorted(kept.items())),
             dropped_by_type=dict(sorted(dropped.items())),
+            outside_week=outside_week,
             merged=sum(kept.values()) - len(records),
             records=len(records),
         ),
