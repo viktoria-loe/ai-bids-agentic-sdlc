@@ -8,6 +8,7 @@ from typing import cast
 
 from bids.dataset.record import TenderRecord
 from bids.evals import measures
+from bids.evals.holdout import use_count
 
 
 def read_repeats(run_dir: Path, metadata: dict[str, object]) -> measures.Repeats:
@@ -57,6 +58,7 @@ def write_report(run_dir: Path, records: list[TenderRecord], metadata: dict[str,
         "# Evaluation report",
         "",
         f"Finished repeats: {finished} of {metadata['requested_repeats']}",
+        f"Hold-out uses: {use_count(run_dir.parent)}",
     ]
     stopped = metadata["stopped_by"]
     if stopped:
