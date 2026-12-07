@@ -1,0 +1,117 @@
+"""Render the local evaluation report from completed repeats and current labels."""
+
+import json
+import tomllib
+from importlib.resources import files
+from pathlib import Path
+from typing import cast
+
+from bids.dataset.record import TenderRecord
+from bids.evals import measures
+
+
+def write_report(run_dir: Path, records: list[TenderRecord], metadata: dict[str, object]) -> None:
+    targets = tomllib.loads(
+        files("bids.assess").joinpath("defaults.toml").read_text(encoding="utf-8")
+    )["targets"]
+    finished = int(cast(int, metadata["completed_repeats"]))
+    repeats: measures.Repeats = [
+        [
+            json.loads(line)
+            for line in (run_dir / f"repeat-{number}" / "verdicts.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()
+        ]
+        for number in range(1, finished + 1)
+    ]
+    lines = [
+        "# Evaluation report",
+        "",
+        f"Finished repeats: {finished} of {metadata['requested_repeats']}",
+    ]
+    stopped = metadata["stopped_by"]
+    if stopped:
+        lines.append(
+            f"Stopped by --{str(stopped).replace('_', '-')} in unfinished repeat {finished + 1}."
+        )
+    lines.extend(
+        [
+            f"Total cost: £{float(cast(float, metadata['cost_gbp'])):.4f}; "
+            f"{metadata['tokens_in']} tokens in, {metadata['tokens_out']} tokens out; "
+            f"{metadata['errors']} errors.",
+            "",
+        ]
+    )
+    if not finished:
+        lines.extend(["Not scored: no repeat finished.", "Stability: not measured."])
+    else:
+        notices: measures.Rows = [
+            {"id": record.id, "label": record.label, "label_group": record.label_group}
+            for record in records
+        ]
+        results = [
+            (
+                "Recall on Yes",
+                measures.recall_on_yes(notices=notices, repeats=repeats),
+                f"at least {targets['recall_on_yes']:.0%}",
+            ),
+            (
+                "Yes to wrong asks",
+                measures.yes_to_wrong_asks(notices=notices, repeats=repeats),
+                f"at most {targets['yes_to_wrong_asks']:.0%}",
+            ),
+            (
+                "Agreement",
+                measures.agreement(notices=notices, repeats=repeats),
+                f"at least {targets['agreement']:.0%}",
+            ),
+            (
+                "Stability",
+                measures.stability(notices=notices, repeats=repeats),
+                f"at least {targets['stability']:.0%}",
+            ),
+            (
+                "Cost per week",
+                measures.cost_per_week(
+                    notices=notices,
+                    repeats=repeats,
+                    cost_gbp=sum(cast(list[float], metadata["repeat_costs"])),
+                    model_call_ids=cast(list[list[str]], metadata["model_call_ids"]),
+                    weeks_set=Path(cast(str, metadata["set_path"])).parent.parts[-2:]
+                    == ("data", "weeks"),
+                ),
+                f"under £{targets['cost_per_week_gbp']:g}",
+            ),
+        ]
+        for name, result, target in results:
+            value = result["value"]
+            formatted = (
+                (f"£{value:.4f}" if name == "Cost per week" else f"{value:.1%}")
+                if isinstance(value, float)
+                else str(value)
+            )
+            line = (
+                f"- {name}: {formatted} (target {target}; "
+                f"{result['labelled']} labelled, {result['count']} notices)"
+            )
+            if "surfaced" in result:
+                surfaced = result["surfaced"]
+                line += (
+                    f"; surfaced: {surfaced:.1%}"
+                    if isinstance(surfaced, float)
+                    else f"; surfaced: {surfaced}"
+                )
+            lines.append(line)
+        lines.extend(["", "## Disagreements", ""])
+        by_id = {record.id: record for record in records}
+        for number, repeat in enumerate(repeats, 1):
+            for row in repeat:
+                record = by_id[cast(str, row["id"])]
+                label = "Yes" if record.label == "Fit but not bid" else record.label
+                if label is not None and row["verdict"] != label:
+                    reasons = "; ".join(cast(list[str], row["reasons"]))
+                    lines.append(
+                        f"- Repeat {number}: {record.title} — label: {record.label}; "
+                        f"verdict: {row['verdict']}; reasons: {reasons}"
+                    )
+    (run_dir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
