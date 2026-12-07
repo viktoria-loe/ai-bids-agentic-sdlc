@@ -204,7 +204,9 @@ def test_eval_caps_apply_across_repeats(
     assert cap in report
     assert f"repeat {finished + 1}" in report
     assert "not measured" in report
-    assert ("not scored" in report) == (finished == 0)
+    assert ("not scored" in report.lower()) == (finished == 0)
+    if not finished:
+        assert "Not scored: no repeat finished." in report
 
 
 def test_eval_rescore_reads_new_labels_without_assessor(
@@ -234,3 +236,49 @@ def test_eval_rescore_reads_new_labels_without_assessor(
     assert len(fake.calls) == 15
     assert "Website accessibility" not in before
     assert "Website accessibility" in after
+
+
+def test_eval_weeks_set_reports_actual_cost_per_repeat(workdir: Path) -> None:
+    weeks = workdir / "data" / "weeks"
+    weeks.mkdir()
+    (weeks / "2026-11-30.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
+    fake = FakeAssessor()
+
+    assert (
+        main(
+            ["eval", "--set", "weeks/2026-11-30"],
+            assessor_factory=fake_factory(fake),
+            settings=SETTINGS,
+        )
+        == 0
+    )
+    (run_dir,) = run_dirs(workdir)
+    assert len(fake.calls) == 15
+    report = (run_dir / "report.md").read_text()
+    assert "Cost per week: £0.0100" in report
+    assert main(["eval", "--score", str(run_dir)], settings=SETTINGS) == 0
+    assert "Cost per week: £0.0100" in (run_dir / "report.md").read_text()
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "../dev",
+        "other/2026-11-30",
+        "weeks/../dev",
+        "weeks/2026-02-30",
+        "weeks/20261130",
+        "weeks/2026-11-30/extra",
+        "/weeks/2026-11-30",
+        r"weeks\2026-11-30",
+    ],
+)
+def test_eval_rejects_invalid_set_paths(
+    workdir: Path, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    fake = FakeAssessor()
+    assert (
+        main(["eval", "--set", name], assessor_factory=fake_factory(fake), settings=SETTINGS) == 1
+    )
+    assert "set must" in capsys.readouterr().err
+    assert fake.calls == []

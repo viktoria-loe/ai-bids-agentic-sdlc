@@ -5,10 +5,12 @@ credential (record 0005).
 """
 
 import argparse
+import re
 import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
+from datetime import date
 from pathlib import Path
 
 from bids.assess.assessor import Assessor
@@ -45,8 +47,8 @@ def _eval(
         rescore(Path(args.score))
         print(f"Report: {Path(args.score) / 'report.md'}")
         return 0
-    if not args.set.isidentifier() or not args.set.isascii():
-        raise ConfigError("set must be a simple name")
+    if not _valid_set(args.set):
+        raise ConfigError("set must be a simple name or weeks/YYYY-MM-DD")
     if args.repeats < 1:
         raise ConfigError("--repeats must be at least 1")
     file = Path("data") / f"{args.set}.jsonl"
@@ -91,6 +93,18 @@ def _eval(
         print(f"Stopped by --{metadata['stopped_by'].replace('_', '-')}")
     print(f"Run {run_id}; Report: {run_dir / 'report.md'}")
     return 0
+
+
+def _valid_set(name: str) -> bool:
+    if name.isascii() and name.isidentifier():
+        return True
+    if not re.fullmatch(r"weeks/[0-9]{4}-[0-9]{2}-[0-9]{2}", name):
+        return False
+    try:
+        date.fromisoformat(name.removeprefix("weeks/"))
+    except ValueError:
+        return False
+    return True
 
 
 def _assess(

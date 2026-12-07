@@ -43,7 +43,7 @@ def write_report(run_dir: Path, records: list[TenderRecord], metadata: dict[str,
         ]
     )
     if not finished:
-        lines.extend(["Not scored (not scored: no finished repeat).", "Stability: not measured."])
+        lines.extend(["Not scored: no repeat finished.", "Stability: not measured."])
     else:
         notices: measures.Rows = [
             {"id": record.id, "label": record.label, "label_group": record.label_group}
@@ -77,7 +77,8 @@ def write_report(run_dir: Path, records: list[TenderRecord], metadata: dict[str,
                     repeats=repeats,
                     cost_gbp=sum(cast(list[float], metadata["repeat_costs"])),
                     model_call_ids=cast(list[list[str]], metadata["model_call_ids"]),
-                    weeks_set=Path(cast(str, metadata["set_path"])).stem == "weeks",
+                    weeks_set=Path(cast(str, metadata["set_path"])).parent.parts[-2:]
+                    == ("data", "weeks"),
                 ),
                 f"under £{targets['cost_per_week_gbp']:g}",
             ),
