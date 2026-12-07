@@ -8,10 +8,11 @@ from bids.dataset.record import RecordError, TenderRecord, record_from_dict
 
 
 class DatasetError(ValueError):
-    """A set file that cannot be loaded, with the file and line at fault."""
+    """A set file that cannot be loaded, with the file and, if applicable, line at fault."""
 
-    def __init__(self, path: Path, line: int, problem: str) -> None:
-        super().__init__(f"{path}:{line}: {problem}")
+    def __init__(self, path: Path, line: int | None, problem: str) -> None:
+        location = f"{path}:{line}" if line is not None else str(path)
+        super().__init__(f"{location}: {problem}")
         self.path = path
         self.line = line
 
@@ -19,22 +20,27 @@ class DatasetError(ValueError):
 def load_records(path: Path) -> list[TenderRecord]:
     """Read every record in a JSONL set; blank lines are skipped.
 
-    Raises DatasetError on the first line that is not a valid record, or that
-    repeats an id already seen in the file.
+    Raises DatasetError if the file cannot be read as UTF-8, or on the first
+    line that is not a valid record or repeats an id already seen in the file.
     """
     records: list[TenderRecord] = []
     first_seen: dict[str, int] = {}
-    with path.open(encoding="utf-8") as lines:
-        for number, text in enumerate(lines, start=1):
-            if not text.strip():
-                continue
-            record = _parse_line(path, number, text)
-            if record.id in first_seen:
-                raise DatasetError(
-                    path, number, f'id "{record.id}" already on line {first_seen[record.id]}'
-                )
-            first_seen[record.id] = number
-            records.append(record)
+    try:
+        with path.open(encoding="utf-8") as lines:
+            for number, text in enumerate(lines, start=1):
+                if not text.strip():
+                    continue
+                record = _parse_line(path, number, text)
+                if record.id in first_seen:
+                    raise DatasetError(
+                        path, number, f'id "{record.id}" already on line {first_seen[record.id]}'
+                    )
+                first_seen[record.id] = number
+                records.append(record)
+    except OSError as error:
+        raise DatasetError(path, None, "cannot read file: check it exists and is readable") from error
+    except UnicodeDecodeError as error:
+        raise DatasetError(path, None, "not UTF-8 text: save the file as UTF-8") from error
     return records
 
 
