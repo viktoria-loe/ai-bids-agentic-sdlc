@@ -3,6 +3,7 @@
 import csv
 import json
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -349,4 +350,162 @@ def test_a_missing_set_file_fails_with_one_line_before_any_call(
     assert len(lines) == 1
     assert missing.name in lines[0]
     assert "Traceback" not in captured.err
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("reason", [None, "", "  \t"])
+def test_holdout_requires_a_nonblank_final_reason_before_any_call(
+    workdir: Path, capsys: pytest.CaptureFixture[str], reason: str | None
+) -> None:
+    fake = FakeAssessor()
+    args = ["eval", "--set", "holdout"]
+    if reason is not None:
+        args += ["--final", reason]
+
+    assert main(args, assessor_factory=fake_factory(fake), settings=SETTINGS) == 1
+    assert "--final" in capsys.readouterr().err
+    assert fake.calls == []
+    assert not (workdir / "runs").exists()
+
+
+@pytest.mark.parametrize("name", ["dev", "weeks/2026-11-30"])
+def test_final_is_refused_for_other_sets_before_any_call(
+    workdir: Path, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    fake = FakeAssessor()
+    assert (
+        main(
+            ["eval", "--set", name, "--final", "final check"],
+            assessor_factory=fake_factory(fake),
+            settings=SETTINGS,
+        )
+        == 1
+    )
+    assert "only" in capsys.readouterr().err and fake.calls == []
+    assert not (workdir / "runs").exists()
+
+
+def test_holdout_use_is_logged_before_calls_and_rescoring_does_not_log(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (workdir / "data" / "holdout.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
+    (workdir / "data" / "dev.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
+    runs = workdir / "custom-runs"
+    log = runs / "holdout-log.jsonl"
+    monkeypatch.setattr("bids.cli._commit", lambda: "abc123")
+    fake = FakeAssessor()
+
+    def checked_factory(profile: str) -> Assessor:
+        assert profile
+        assert not log.exists()
+        return fake
+
+    assert (
+        main(
+            ["eval", "--set", "holdout", "--final", "final check", "--runs-dir", str(runs)],
+            assessor_factory=checked_factory,
+            settings=SETTINGS,
+        )
+        == 0
+    )
+    (entry,) = [json.loads(line) for line in log.read_text().splitlines()]
+    run_dir = runs / entry["run_id"]
+    assert entry["commit"] == "abc123"
+    assert entry["reason"] == "final check"
+    assert date.fromisoformat(entry["date"])
+    assert "Hold-out uses: 1" in (run_dir / "report.md").read_text()
+
+    assert (
+        main(
+            ["eval", "--set", "dev", "--runs-dir", str(runs), "--repeats", "1"],
+            assessor_factory=fake_factory(FakeAssessor()),
+            settings=SETTINGS,
+        )
+        == 0
+    )
+    dev_dir = next(path for path in runs.iterdir() if path.is_dir() and path != run_dir)
+    assert "Hold-out uses: 1" in (dev_dir / "report.md").read_text()
+    before = log.read_text()
+    monkeypatch.delenv("BIDS_MODEL_DEPLOYMENT")
+    assert main(["eval", "--score", str(run_dir)], settings=SETTINGS) == 0
+    assert log.read_text() == before
+    assert "Hold-out uses: 1" in (run_dir / "report.md").read_text()
+
+
+def test_holdout_failed_run_is_logged_before_assessment(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (workdir / "data" / "holdout.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
+    log = workdir / "runs" / "holdout-log.jsonl"
+
+    def fail(*args: object, **kwargs: object) -> None:
+        assert json.loads(log.read_text().splitlines()[0])["reason"] == "failure check"
+        raise RuntimeError("synthetic failure")
+
+    monkeypatch.setattr("bids.evals.runner.run_assess", fail)
+    assert (
+        main(
+            ["eval", "--set", "holdout", "--final", "failure check"],
+            assessor_factory=fake_factory(FakeAssessor()),
+            settings=SETTINGS,
+        )
+        == 1
+    )
+    assert len(log.read_text().splitlines()) == 1
+
+
+def test_report_counts_no_log_and_a_capped_holdout_use(workdir: Path) -> None:
+    for name in ("dev", "holdout"):
+        (workdir / "data" / f"{name}.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
+    assert (
+        main(
+            ["eval", "--set", "dev", "--repeats", "1"],
+            assessor_factory=fake_factory(FakeAssessor()),
+            settings=SETTINGS,
+        )
+        == 0
+    )
+    (dev_dir,) = run_dirs(workdir)
+    assert "Hold-out uses: 0" in (dev_dir / "report.md").read_text()
+    assert (
+        main(
+            ["eval", "--set", "holdout", "--final", "capped", "--max-notices", "0"],
+            assessor_factory=fake_factory(FakeAssessor()),
+            settings=SETTINGS,
+        )
+        == 0
+    )
+    log = workdir / "runs" / "holdout-log.jsonl"
+    assert len(log.read_text().splitlines()) == 1
+    run_dir = workdir / "runs" / json.loads(log.read_text())["run_id"]
+    assert "Hold-out uses: 1" in (run_dir / "report.md").read_text()
+    assert (
+        main(
+            ["eval", "--set", "holdout", "--final", "second\ncheck", "--max-notices", "0"],
+            assessor_factory=fake_factory(FakeAssessor()),
+            settings=SETTINGS,
+        )
+        == 0
+    )
+    entries = [json.loads(line) for line in log.read_text().splitlines()]
+    assert len(entries) == 2
+    assert entries[1]["reason"] == "second\ncheck"
+    assert entries[0]["run_id"] != entries[1]["run_id"]
+    assert main(["eval", "--score", str(dev_dir)], settings=SETTINGS) == 0
+    assert "Hold-out uses: 2" in (dev_dir / "report.md").read_text()
+
+
+def test_unwritable_holdout_log_stops_before_assessment(workdir: Path) -> None:
+    (workdir / "data" / "holdout.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
+    (workdir / "runs" / "holdout-log.jsonl").mkdir(parents=True)
+    fake = FakeAssessor()
+
+    assert (
+        main(
+            ["eval", "--set", "holdout", "--final", "final check"],
+            assessor_factory=fake_factory(fake),
+            settings=SETTINGS,
+        )
+        == 1
+    )
     assert fake.calls == []

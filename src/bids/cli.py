@@ -65,10 +65,14 @@ def _label(args: argparse.Namespace) -> int:
 def _eval(
     args: argparse.Namespace, assessor_factory: AssessorFactory | None, settings: Settings
 ) -> int:
+    if args.final is not None and args.set != "holdout":
+        raise ConfigError("--final is only for the hold-out set")
     if args.score:
         rescore(Path(args.score))
         print(f"Report: {Path(args.score) / 'report.md'}")
         return 0
+    if args.set == "holdout" and (args.final is None or not args.final.strip()):
+        raise ConfigError("the hold-out set requires --final with a non-blank reason")
     if not _valid_set(args.set):
         raise ConfigError("set must be a simple name or weeks/YYYY-MM-DD")
     if args.repeats < 1:
@@ -100,6 +104,7 @@ def _eval(
             run_id=run_id,
             deployment=deployment,
             commit=_commit(),
+            final_reason=args.final,
         )
     except Exception as error:
         print(
@@ -217,6 +222,7 @@ def _parser() -> argparse.ArgumentParser:
     source.add_argument("--set", help="set name in data/")
     source.add_argument("--score", help="existing evaluation run folder")
     evaluate.add_argument("--repeats", type=int, default=3, help="number of repeats (default 3)")
+    evaluate.add_argument("--final", help="reason for a final hold-out evaluation")
     evaluate.add_argument("--max-notices", type=int, help="notices sent to the model (cap)")
     evaluate.add_argument("--max-cost", type=float, help="model spend in pounds (cap)")
     evaluate.add_argument("--profile", default="data/profile.md", help="the team profile")

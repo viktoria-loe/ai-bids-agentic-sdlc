@@ -11,6 +11,7 @@ from bids.assess.rule_filter import keeps
 from bids.assess.run import run_assess
 from bids.dataset.load import load_records
 from bids.dataset.record import TenderRecord
+from bids.evals.holdout import log_use
 from bids.evals.report import write_report
 
 
@@ -27,10 +28,13 @@ def run_eval(
     run_id: str,
     deployment: str,
     commit: str,
+    final_reason: str | None = None,
 ) -> Path:
     """Assess each repeat with the remaining shared budget."""
     run_dir = runs_dir / run_id
     run_dir.mkdir(parents=True)
+    if final_reason is not None:
+        log_use(runs_dir, run_id=run_id, commit=commit, reason=final_reason)
     metadata: dict[str, object] = {
         "set_path": str(set_path.resolve()),
         "notice_ids": [record.id for record in records],
