@@ -89,7 +89,10 @@ def write_report(run_dir: Path, records: list[TenderRecord], metadata: dict[str,
                 if isinstance(value, float)
                 else str(value)
             )
-            line = f"- {name}: {formatted} (target {target}; {result['labelled']} labelled, {result['count']} notices)"
+            line = (
+                f"- {name}: {formatted} (target {target}; "
+                f"{result['labelled']} labelled, {result['count']} notices)"
+            )
             if "surfaced" in result:
                 surfaced = result["surfaced"]
                 line += (
