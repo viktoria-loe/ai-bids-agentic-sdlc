@@ -5,6 +5,7 @@ and `runs/<run-id>/run.log`, JSON lines with the run's facts. Neither the log
 nor this module prints tender text or any credential.
 """
 
+import csv
 import json
 import secrets
 from collections.abc import Iterable, Mapping
@@ -16,6 +17,7 @@ from typing import IO, Literal
 from bids.assess.assessor import Assessment, Assessor
 from bids.assess.config import Caps, Price, RuleFilterSettings
 from bids.assess.rule_filter import REASON, keeps
+from bids.dataset.labels import spreadsheet_safe
 from bids.dataset.record import TenderRecord
 
 Cap = Literal["max_notices", "max_cost"]
@@ -87,8 +89,25 @@ def run_assess(
     stopped_by: Cap | None = None
     with (
         (run_dir / "verdicts.jsonl").open("w", encoding="utf-8") as verdicts,
+        (run_dir / "to-label.csv").open("w", encoding="utf-8-sig", newline="") as label_file,
         (run_dir / "run.log").open("w", encoding="utf-8") as log,
     ):
+        labels = csv.writer(label_file)
+        labels.writerow(
+            [
+                "id",
+                "title",
+                "buyer",
+                "url",
+                "verdict",
+                "score",
+                "reasons",
+                "label",
+                "label_reason",
+                "label_group",
+                "labeller",
+            ]
+        )
         _log(
             log,
             event="start",
@@ -101,6 +120,21 @@ def run_assess(
             if not keeps(record, rule_filter):
                 tally.read += 1
                 _write(verdicts, record.id, "No", 0, [REASON])
+                labels.writerow(
+                    [
+                        spreadsheet_safe(record.id),
+                        spreadsheet_safe(record.title),
+                        spreadsheet_safe(record.buyer or ""),
+                        spreadsheet_safe(record.url or ""),
+                        "No",
+                        0,
+                        spreadsheet_safe(REASON),
+                        "",
+                        "",
+                        "",
+                        "",
+                    ]
+                )
                 continue
             stopped_by = _cap_reached(tally, caps)
             if stopped_by:
@@ -117,10 +151,40 @@ def run_assess(
             if assessment.output is None:
                 error = assessment.error or "no output"
                 _write(verdicts, record.id, "error", None, [error])
+                labels.writerow(
+                    [
+                        spreadsheet_safe(record.id),
+                        spreadsheet_safe(record.title),
+                        spreadsheet_safe(record.buyer or ""),
+                        spreadsheet_safe(record.url or ""),
+                        "error",
+                        None,
+                        spreadsheet_safe(error),
+                        "",
+                        "",
+                        "",
+                        "",
+                    ]
+                )
                 _log(log, event="notice_error", run_id=run_id, notice_id=record.id, error=error)
             else:
                 output = assessment.output
                 _write(verdicts, record.id, output.verdict, output.score, output.reasons)
+                labels.writerow(
+                    [
+                        spreadsheet_safe(record.id),
+                        spreadsheet_safe(record.title),
+                        spreadsheet_safe(record.buyer or ""),
+                        spreadsheet_safe(record.url or ""),
+                        output.verdict,
+                        output.score,
+                        spreadsheet_safe("\n".join(output.reasons)),
+                        "",
+                        "",
+                        "",
+                        "",
+                    ]
+                )
         _log(
             log,
             event="end",

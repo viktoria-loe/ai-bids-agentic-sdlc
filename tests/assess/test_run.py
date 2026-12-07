@@ -1,11 +1,13 @@
 """One `bids assess` run: filter, caps, verdicts and the run log (records 0005, #30)."""
 
+import csv
 import json
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
+from bids.assess.assessor import Assessment
 from bids.assess.config import Caps, Price, RuleFilterSettings
 from bids.assess.fake import FakeAssessor
 from bids.assess.run import RUN_LOG_KEYS, RunResult, new_run_id, run_assess
@@ -68,6 +70,95 @@ def test_writes_one_verdict_line_per_notice(tmp_path: Path) -> None:
     ]
     assert (result.read, result.kept, result.assessed, result.errors) == (3, 2, 2, 0)
     assert result.stopped_by is None
+
+
+def test_writes_excel_csv_for_every_reached_notice(tmp_path: Path) -> None:
+    record = TenderRecord(
+        id="kept-1",
+        source="fixture",
+        title="Café £1",
+        buyer="École",
+        url="https://example.org",
+        cpv_codes=("72000000",),
+    )
+    result = run(
+        tmp_path,
+        [record, dropped(1), kept(2), kept(3)],
+        assessor=FakeAssessor(answers={"kept-2": "bad output"}),
+        caps=Caps(max_notices=2, max_cost_gbp=10),
+    )
+
+    path = result.run_dir / "to-label.csv"
+    assert path.read_bytes().startswith(b"\xef\xbb\xbf")
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        rows = list(reader)
+    assert reader.fieldnames == [
+        "id",
+        "title",
+        "buyer",
+        "url",
+        "verdict",
+        "score",
+        "reasons",
+        "label",
+        "label_reason",
+        "label_group",
+        "labeller",
+    ]
+    assert [row["id"] for row in rows] == ["kept-1", "dropped-1", "kept-2"]
+    assert [row["verdict"] for row in rows] == ["Yes", "No", "error"]
+    assert rows[0]["title"] == "Café £1"
+    assert rows[0]["buyer"] == "École"
+    assert rows[0]["url"] == "https://example.org"
+    assert rows[1]["reasons"] == "rule filter"
+    assert rows[2]["score"] == ""
+    assert all(
+        not row[field]
+        for row in rows
+        for field in ("label", "label_reason", "label_group", "labeller")
+    )
+
+
+@pytest.mark.parametrize("prefix", ["=", "+", "-", "@", "\t", "\r"])
+def test_csv_escapes_spreadsheet_formula_text(tmp_path: Path, prefix: str) -> None:
+    record = TenderRecord(
+        id=f"{prefix}id",
+        source="fixture",
+        title=f"{prefix}title",
+        buyer=f"{prefix}buyer",
+        url=f"{prefix}url",
+        cpv_codes=("72000000",),
+    )
+    answer = json.dumps({"verdict": "Yes", "score": 80, "reasons": [f"{prefix}reason"]})
+    result = run(tmp_path, [record], assessor=FakeAssessor(answers={record.id: answer}))
+
+    with (result.run_dir / "to-label.csv").open(encoding="utf-8-sig", newline="") as file:
+        (row,) = list(csv.DictReader(file))
+    for column, value in (
+        ("id", record.id),
+        ("title", record.title),
+        ("buyer", record.buyer),
+        ("url", record.url),
+        ("reasons", f"{prefix}reason"),
+    ):
+        assert row[column] == f"'{value}"
+    assert verdict_lines(result)[0]["id"] == record.id
+
+
+def test_csv_escapes_fields_for_filtered_and_error_verdicts(tmp_path: Path) -> None:
+    class ErrorAssessor(FakeAssessor):
+        def assess(self, record: TenderRecord) -> Assessment:
+            return Assessment(output=None, error="=synthetic error", tokens_in=0, tokens_out=0)
+
+    filtered = TenderRecord(id="filtered", source="fixture", title="+filtered")
+    failed = TenderRecord(id="failed", source="fixture", title="@failed", cpv_codes=("72000000",))
+    result = run(tmp_path, [filtered, failed], assessor=ErrorAssessor())
+    with (result.run_dir / "to-label.csv").open(encoding="utf-8-sig", newline="") as file:
+        rows = list(csv.DictReader(file))
+    assert rows[0]["title"] == "'+filtered"
+    assert rows[1]["title"] == "'@failed"
+    assert rows[1]["reasons"] == "'=synthetic error"
 
 
 def test_the_rule_filter_drops_without_calling_the_model(tmp_path: Path) -> None:

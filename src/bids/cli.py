@@ -17,6 +17,7 @@ from bids.assess.assessor import Assessor
 from bids.assess.config import Caps, ConfigError, Settings, load_settings
 from bids.assess.foundry import FoundryAssessor, deployment_from_environment
 from bids.assess.run import RunResult, new_run_id, run_assess
+from bids.dataset.labels import import_labels
 from bids.dataset.load import DatasetError, load_records
 from bids.evals.runner import rescore, run_eval
 
@@ -32,12 +33,33 @@ def main(
     """Run `bids`; returns the exit code. Tests pass a fake assessor and settings."""
     args = _parser().parse_args(argv)
     try:
+        if args.command == "label":
+            return _label(args)
         if args.command == "eval":
             return _eval(args, assessor_factory, settings or load_settings())
         return _assess(args, assessor_factory, settings or load_settings())
     except (ConfigError, DatasetError, OSError, ValueError) as error:
         print(f"bids {args.command}: {error}", file=sys.stderr)
         return 1
+
+
+def _label(args: argparse.Namespace) -> int:
+    if not (args.set.isascii() and args.set.isidentifier()):
+        raise ConfigError("set must be a simple name")
+    result = import_labels(
+        Path(args.csv),
+        Path(args.source),
+        Path("data") / f"{args.set}.jsonl",
+        labeller=args.labeller,
+        replace_existing=args.replace,
+    )
+    print(
+        f"{result.added} added, {result.unchanged} unchanged, {result.replaced} replaced, "
+        f"{len(result.conflicts)} conflicts"
+    )
+    for notice_id in result.conflicts:
+        print(f"Conflict id: {notice_id!r}")
+    return 0
 
 
 def _eval(
@@ -205,4 +227,12 @@ def _parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--max-cost", type=float, help="model spend in pounds (cap)")
     evaluate.add_argument("--profile", default="data/profile.md", help="the team profile")
     evaluate.add_argument("--runs-dir", default="runs", help="where run folders go")
+    label = commands.add_parser("label", help="Import labels into a set.")
+    label_commands = label.add_subparsers(dest="label_command", required=True)
+    label_import = label_commands.add_parser("import", help="Import a labelled CSV.")
+    label_import.add_argument("csv", help="the labelled CSV")
+    label_import.add_argument("--from", dest="source", required=True, help="source JSONL set")
+    label_import.add_argument("--set", required=True, help="destination set name in data/")
+    label_import.add_argument("--labeller", help="default labeller")
+    label_import.add_argument("--replace", action="store_true", help="replace conflicting labels")
     return parser

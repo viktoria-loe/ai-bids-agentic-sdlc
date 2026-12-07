@@ -1,5 +1,6 @@
 """`bids assess` end to end on the synthetic fixture, with the fake assessor (#30)."""
 
+import csv
 import json
 from collections.abc import Callable
 from datetime import date
@@ -154,6 +155,13 @@ def test_eval_runs_three_repeats_and_reports_the_fixture(
     (run_dir,) = run_dirs(workdir)
     assert len(fake.calls) == 15
     for repeat in range(1, 4):
+        label_file = run_dir / f"repeat-{repeat}" / "to-label.csv"
+        assert label_file.read_bytes().startswith(b"\xef\xbb\xbf")
+        with label_file.open(encoding="utf-8-sig", newline="") as file:
+            label_rows = list(csv.DictReader(file))
+        assert [row["id"] for row in label_rows] == [f"fixture-00{n}" for n in range(1, 7)]
+        assert label_rows[1]["verdict"] == "error"
+        assert label_rows[2]["reasons"] == "rule filter"
         assert (
             len(
                 (run_dir / f"repeat-{repeat}" / "verdicts.jsonl")
@@ -251,6 +259,35 @@ def test_eval_rescore_reads_new_labels_without_assessor(
     assert len(fake.calls) == 15
     assert "Website accessibility" not in before
     assert "Website accessibility" in after
+
+
+def test_eval_rescore_uses_imported_labels(workdir: Path) -> None:
+    dataset = workdir / "data" / "dev.jsonl"
+    dataset.write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    assert (
+        main(
+            ["eval", "--set", "dev", "--repeats", "1"],
+            assessor_factory=fake_factory(FakeAssessor()),
+            settings=SETTINGS,
+        )
+        == 0
+    )
+    (run_dir,) = run_dirs(workdir)
+    csv_path = run_dir / "repeat-1" / "to-label.csv"
+    with csv_path.open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        fields = reader.fieldnames
+        rows = list(reader)
+    assert fields is not None
+    rows[-1]["label"] = "No"
+    rows[-1]["labeller"] = "fixture"
+    with csv_path.open("w", encoding="utf-8-sig", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+    assert main(["label", "import", str(csv_path), "--from", str(dataset), "--set", "dev"]) == 0
+    assert main(["eval", "--score", str(run_dir)], settings=SETTINGS) == 0
+    assert "Website accessibility" in (run_dir / "report.md").read_text(encoding="utf-8")
 
 
 def test_eval_weeks_set_reports_actual_cost_per_repeat(workdir: Path) -> None:
