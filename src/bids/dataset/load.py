@@ -38,7 +38,9 @@ def load_records(path: Path) -> list[TenderRecord]:
                 first_seen[record.id] = number
                 records.append(record)
     except OSError as error:
-        raise DatasetError(path, None, "cannot read file: check it exists and is readable") from error
+        raise DatasetError(
+            path, None, "cannot read file: check it exists and is readable"
+        ) from error
     except UnicodeDecodeError as error:
         raise DatasetError(path, None, "not UTF-8 text: save the file as UTF-8") from error
     return records
