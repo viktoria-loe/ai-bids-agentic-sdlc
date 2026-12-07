@@ -133,3 +133,20 @@ def test_a_bad_set_file_fails_with_its_file_and_line(
 
     assert code == 1
     assert f'{bad}:1: missing "id"' in capsys.readouterr().err
+
+
+def test_a_missing_set_file_fails_with_one_line_before_any_call(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = workdir / "missing.jsonl"
+    fake = FakeAssessor()
+
+    code = main(["assess", str(missing)], assessor_factory=fake_factory(fake), settings=SETTINGS)
+
+    assert code == 1
+    captured = capsys.readouterr()
+    lines = captured.err.splitlines()
+    assert len(lines) == 1
+    assert missing.name in lines[0]
+    assert "Traceback" not in captured.err
+    assert fake.calls == []

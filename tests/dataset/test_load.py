@@ -93,6 +93,35 @@ def test_blank_lines_are_skipped(tmp_path: Path) -> None:
     assert [record.id for record in load_records(path)] == ["n-1", "n-2"]
 
 
+def test_a_missing_file_names_the_file(tmp_path: Path) -> None:
+    path = tmp_path / "missing.jsonl"
+
+    with pytest.raises(DatasetError) as caught:
+        load_records(path)
+
+    assert path.name in str(caught.value)
+
+
+def test_a_directory_names_the_file(tmp_path: Path) -> None:
+    path = tmp_path / "directory"
+    path.mkdir()
+
+    with pytest.raises(DatasetError) as caught:
+        load_records(path)
+
+    assert path.name in str(caught.value)
+
+
+def test_a_non_utf8_file_names_the_file(tmp_path: Path) -> None:
+    path = tmp_path / "non-utf8.jsonl"
+    path.write_bytes(b"\xff")
+
+    with pytest.raises(DatasetError) as caught:
+        load_records(path)
+
+    assert path.name in str(caught.value)
+
+
 def test_a_line_missing_id_names_the_file_and_line(tmp_path: Path) -> None:
     path = write_set(tmp_path, line(**MINIMAL), line(source="fixture", title="No id"))
 
