@@ -60,9 +60,14 @@ Run every command through uv, from the repository root. The `test` check runs th
 - Build: none; nothing is packaged, and `uv sync` installs the project into `.venv`
 - Lint and type check: `uv run ruff check`, `uv run ruff format --check` and `uv run pyright`
 - Tests: `uv run pytest` (tests never call a model, the Foundry project or a tender source, record 0004)
-- Run locally: `uv run bids <command>`, once #30 adds the first command
+- Run locally: `uv run bids assess <file>`, such as `uv run bids assess tests/fixtures/notices.jsonl`. A real run calls the model, so it needs:
+  - `BIDS_FOUNDRY_ENDPOINT` (the Foundry project endpoint) and `BIDS_MODEL_DEPLOYMENT` (a deployment priced in `src/bids/assess/defaults.toml`), set in the shell
+  - the team profile at `data/profile.md` (never committed; see `data/README.md`)
+  - `az login`, then `az account set --subscription <the Foundry resource's subscription>`. The sign-in uses the `az` account's tenant and ignores `AZURE_TENANT_ID`. A token from another tenant fails with "Token tenant … does not match resource tenant".
 
-On Windows where endpoint protection blocks uv's own launchers ("Access is denied"): install Python 3.12 from python.org, set `UV_PYTHON_PREFERENCE=only-system`, and run the tools as `uv run python -m ruff`, `uv run python -m pyright` and `uv run python -m pytest`.
+On Windows where endpoint protection blocks uv's own launchers ("Access is denied"): install Python 3.12 from python.org, set `UV_PYTHON_PREFERENCE=only-system`, and run the tools as `uv run python -m ruff`, `uv run python -m pyright`, `uv run python -m pytest` and `uv run python -m bids assess <file>`.
+
+In a folder synced by OneDrive, `uv add` can fail with "Access is denied" while it reinstalls the project: run `uv add --no-sync <package>`, then `uv sync`.
 
 Build and type errors are always fixed, never skipped or silenced.
 

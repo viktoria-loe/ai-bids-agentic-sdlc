@@ -14,7 +14,8 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "bids"
 PACKAGES = ("sources", "dataset", "assess", "evals")
 
 # What each package may import from the others (record 0002). cli.py may
-# import from every package; any other top-level module may import none.
+# import from every package; __main__.py may import cli only; any other
+# top-level module may import none.
 ALLOWED: dict[str, frozenset[str]] = {
     "sources": frozenset({"dataset"}),
     "dataset": frozenset(),
@@ -65,6 +66,8 @@ def forbidden_imports(root: Path) -> list[str]:
                 other = target[0]
                 if other == owner:
                     continue
+                if owner == "__main__" and other == "cli":
+                    continue  # `python -m bids` only calls cli.main
                 if other == "cli" or (other in PACKAGES and other not in allowed):
                     where = path.relative_to(root).as_posix()
                     name = "bids." + ".".join(target)
@@ -123,6 +126,7 @@ def test_src_bids_has_no_forbidden_import() -> None:
             "evals/report.py:1 imports bids.sources",
         ),
         ("evals/report.py", "from bids.cli import main\n", "evals/report.py:1 imports bids.cli"),
+        ("__main__.py", "from bids.assess import run\n", "__main__.py:1 imports bids.assess"),
     ],
 )
 def test_a_forbidden_import_is_reported(
@@ -140,6 +144,7 @@ def test_a_forbidden_import_is_reported(
         ("sources/fat.py", "from bids.dataset import record\n"),
         ("evals/report.py", "from bids.assess import Assessor\nfrom bids.dataset import record\n"),
         ("cli.py", "from bids import assess, dataset, evals, sources\n"),
+        ("__main__.py", "from bids.cli import main\n"),
         ("assess/rules.py", "import json\nfrom pathlib import Path\n"),
     ],
 )
