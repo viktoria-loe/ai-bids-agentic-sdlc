@@ -94,10 +94,12 @@ def test_maps_fields_and_lots_independently_of_week() -> None:
             "description": "Overall description",
             "classification": {"scheme": "CPV", "id": "12345678"},
             "items": [
-                {"additionalClassifications": [
-                    {"scheme": "CPV", "id": "87654321"},
-                    {"scheme": "OTHER", "id": "ignored"},
-                ]},
+                {
+                    "additionalClassifications": [
+                        {"scheme": "CPV", "id": "87654321"},
+                        {"scheme": "OTHER", "id": "ignored"},
+                    ]
+                },
                 {"additionalClassifications": [{"scheme": "CPV", "id": "11111111"}]},
             ],
             "value": {"amount": 123.5, "currency": "GBP"},
@@ -147,3 +149,21 @@ def test_ties_have_a_fixed_order_and_winner() -> None:
 def test_rejects_non_monday_week() -> None:
     with pytest.raises(ValueError, match="Monday"):
         records_for_week([], date(2026, 6, 2))
+
+
+def test_winter_week_boundary_and_same_ocid_tie_are_deterministic() -> None:
+    monday = date(2026, 1, 5)
+    releases = [
+        release("000001-2026", "a", "2026-01-05T00:00:00Z", "UK3"),
+        release("000002-2026", "a", "2026-01-05T00:00:00Z", "UK4"),
+        release("000003-2026", "b", "2026-01-12T00:00:00Z", title="Next week"),
+    ]
+    for batch in (releases, list(reversed(releases))):
+        result = records_for_week(batch, monday)
+        assert [record.notice_type for record in result.records] == ["UK4"]
+        assert result.counts.merged == 1
+
+
+def test_standalone_mapping_does_not_filter_non_opportunity_types() -> None:
+    item = release("000001-2026", "a", "2026-06-01T10:00:00Z", "UK6")
+    assert map_release(item).notice_type == "UK6"
