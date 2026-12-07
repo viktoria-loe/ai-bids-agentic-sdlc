@@ -126,9 +126,7 @@ def test_missing_verdict_is_not_stable() -> None:
 
 
 def test_evaluators_work_with_azure_evaluate(tmp_path: Path) -> None:
-    evaluate = cast(
-        Callable[..., dict[str, object]], getattr(import_module("azure.ai.evaluation"), "evaluate")
-    )
+    evaluate = cast(Callable[..., dict[str, object]], import_module("azure.ai.evaluation").evaluate)
     data = tmp_path / "run.jsonl"
     data.write_text(
         json.dumps(

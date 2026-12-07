@@ -12,6 +12,7 @@ negative verdicts; an incomplete repeat makes a notice unstable.
 """
 
 from collections.abc import Callable
+
 from bids.dataset.record import LABEL_GROUPS, LABELS
 
 Rows = list[dict[str, object]]
