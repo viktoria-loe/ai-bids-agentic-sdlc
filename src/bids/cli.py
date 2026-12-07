@@ -47,8 +47,11 @@ def _label(args: argparse.Namespace) -> int:
     if not (args.set.isascii() and args.set.isidentifier()):
         raise ConfigError("set must be a simple name")
     result = import_labels(
-        Path(args.csv), Path(args.source), Path("data") / f"{args.set}.jsonl",
-        labeller=args.labeller, replace_existing=args.replace,
+        Path(args.csv),
+        Path(args.source),
+        Path("data") / f"{args.set}.jsonl",
+        labeller=args.labeller,
+        replace_existing=args.replace,
     )
     print(
         f"{result.added} added, {result.unchanged} unchanged, {result.replaced} replaced, "

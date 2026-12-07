@@ -73,11 +73,16 @@ def test_writes_one_verdict_line_per_notice(tmp_path: Path) -> None:
 
 def test_writes_excel_csv_for_every_reached_notice(tmp_path: Path) -> None:
     record = TenderRecord(
-        id="kept-1", source="fixture", title="Café £1", buyer="École",
-        url="https://example.org", cpv_codes=("72000000",)
+        id="kept-1",
+        source="fixture",
+        title="Café £1",
+        buyer="École",
+        url="https://example.org",
+        cpv_codes=("72000000",),
     )
     result = run(
-        tmp_path, [record, dropped(1), kept(2), kept(3)],
+        tmp_path,
+        [record, dropped(1), kept(2), kept(3)],
         assessor=FakeAssessor(answers={"kept-2": "bad output"}),
         caps=Caps(max_notices=2, max_cost_gbp=10),
     )
@@ -88,8 +93,17 @@ def test_writes_excel_csv_for_every_reached_notice(tmp_path: Path) -> None:
         reader = csv.DictReader(file)
         rows = list(reader)
     assert reader.fieldnames == [
-        "id", "title", "buyer", "url", "verdict", "score", "reasons",
-        "label", "label_reason", "label_group", "labeller",
+        "id",
+        "title",
+        "buyer",
+        "url",
+        "verdict",
+        "score",
+        "reasons",
+        "label",
+        "label_reason",
+        "label_group",
+        "labeller",
     ]
     assert [row["id"] for row in rows] == ["kept-1", "dropped-1", "kept-2"]
     assert [row["verdict"] for row in rows] == ["Yes", "No", "error"]
@@ -98,8 +112,11 @@ def test_writes_excel_csv_for_every_reached_notice(tmp_path: Path) -> None:
     assert rows[0]["url"] == "https://example.org"
     assert rows[1]["reasons"] == "rule filter"
     assert rows[2]["score"] == ""
-    assert all(not row[field] for row in rows for field in
-               ("label", "label_reason", "label_group", "labeller"))
+    assert all(
+        not row[field]
+        for row in rows
+        for field in ("label", "label_reason", "label_group", "labeller")
+    )
 
 
 def test_the_rule_filter_drops_without_calling_the_model(tmp_path: Path) -> None:

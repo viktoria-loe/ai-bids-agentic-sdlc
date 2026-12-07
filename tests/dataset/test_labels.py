@@ -53,15 +53,21 @@ def test_import_preserves_full_notice_and_adds_label(
     files: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str], encoding: str
 ) -> None:
     source, csv_path, target = files
-    write_csv(csv_path, [{"id": "n-1", "label": "Yes", "label_reason": "Café £1",
-                          "label_group": "bid-on"}], encoding)
+    write_csv(
+        csv_path,
+        [{"id": "n-1", "label": "Yes", "label_reason": "Café £1", "label_group": "bid-on"}],
+        encoding,
+    )
     assert invoke(source, csv_path, "--labeller", "tester") == 0
     record = load_records(target)[0]
     assert record.description == "Synthetic description"
     assert record.cpv_codes == ("72000000",)
     assert record.deadline is not None and record.deadline.isoformat() == "2027-01-29"
     assert (record.label, record.label_reason, record.label_group, record.labeller) == (
-        "Yes", "Café £1", "bid-on", "tester"
+        "Yes",
+        "Café £1",
+        "bid-on",
+        "tester",
     )
     from datetime import date
 
@@ -115,8 +121,10 @@ def test_an_existing_unlabelled_notice_can_receive_a_label(files: tuple[Path, Pa
     ],
 )
 def test_bad_row_leaves_set_unchanged(
-    files: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str],
-    row: dict[str, str], problem: str,
+    files: tuple[Path, Path, Path],
+    capsys: pytest.CaptureFixture[str],
+    row: dict[str, str],
+    problem: str,
 ) -> None:
     source, csv_path, target = files
     target.write_text('{"id":"existing","source":"fixture","title":"Existing"}\n', encoding="utf-8")
@@ -139,3 +147,23 @@ def test_non_utf8_csv_fails_with_a_hint(
     assert str(csv_path) in error
     assert "CSV UTF-8" in error
     assert not target.exists()
+
+
+def test_failed_atomic_replace_keeps_the_old_set(
+    files: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source, csv_path, target = files
+    target.write_text('{"id":"existing","source":"fixture","title":"Existing"}\n', encoding="utf-8")
+    original = target.read_bytes()
+    write_csv(csv_path, [{"id": "n-1", "label": "Yes", "labeller": "tester"}])
+
+    def fail_replace(_src: object, _dst: object) -> None:
+        raise OSError("replace failed")
+
+    monkeypatch.setattr("bids.dataset.load.os.replace", fail_replace)
+    assert invoke(source, csv_path) == 1
+    assert target.read_bytes() == original
+    assert list(target.parent.iterdir()) == [target]
+    assert "replace failed" in capsys.readouterr().err

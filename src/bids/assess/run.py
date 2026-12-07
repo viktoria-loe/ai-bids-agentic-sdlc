@@ -93,8 +93,19 @@ def run_assess(
     ):
         labels = csv.writer(label_file)
         labels.writerow(
-            ["id", "title", "buyer", "url", "verdict", "score", "reasons",
-             "label", "label_reason", "label_group", "labeller"]
+            [
+                "id",
+                "title",
+                "buyer",
+                "url",
+                "verdict",
+                "score",
+                "reasons",
+                "label",
+                "label_reason",
+                "label_group",
+                "labeller",
+            ]
         )
         _log(
             log,
@@ -108,8 +119,21 @@ def run_assess(
             if not keeps(record, rule_filter):
                 tally.read += 1
                 _write(verdicts, record.id, "No", 0, [REASON])
-                labels.writerow([record.id, record.title, record.buyer, record.url,
-                                 "No", 0, REASON, "", "", "", ""])
+                labels.writerow(
+                    [
+                        record.id,
+                        record.title,
+                        record.buyer,
+                        record.url,
+                        "No",
+                        0,
+                        REASON,
+                        "",
+                        "",
+                        "",
+                        "",
+                    ]
+                )
                 continue
             stopped_by = _cap_reached(tally, caps)
             if stopped_by:
@@ -126,15 +150,40 @@ def run_assess(
             if assessment.output is None:
                 error = assessment.error or "no output"
                 _write(verdicts, record.id, "error", None, [error])
-                labels.writerow([record.id, record.title, record.buyer, record.url,
-                                 "error", None, error, "", "", "", ""])
+                labels.writerow(
+                    [
+                        record.id,
+                        record.title,
+                        record.buyer,
+                        record.url,
+                        "error",
+                        None,
+                        error,
+                        "",
+                        "",
+                        "",
+                        "",
+                    ]
+                )
                 _log(log, event="notice_error", run_id=run_id, notice_id=record.id, error=error)
             else:
                 output = assessment.output
                 _write(verdicts, record.id, output.verdict, output.score, output.reasons)
-                labels.writerow([record.id, record.title, record.buyer, record.url,
-                                 output.verdict, output.score, "\n".join(output.reasons),
-                                 "", "", "", ""])
+                labels.writerow(
+                    [
+                        record.id,
+                        record.title,
+                        record.buyer,
+                        record.url,
+                        output.verdict,
+                        output.score,
+                        "\n".join(output.reasons),
+                        "",
+                        "",
+                        "",
+                        "",
+                    ]
+                )
         _log(
             log,
             event="end",
