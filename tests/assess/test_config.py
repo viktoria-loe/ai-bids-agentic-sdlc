@@ -13,6 +13,9 @@ def test_the_committed_defaults_load() -> None:
     assert settings.caps == Caps(max_notices=200, max_cost_gbp=2.0)
     assert settings.rule_filter.cpv_prefixes == ("72", "48")
     assert "AI" in settings.rule_filter.team_words
+    assert settings.fetch.pace_seconds == 10
+    assert settings.fetch.window_hours == 6
+    assert settings.fetch.retries == 3
 
 
 def test_a_price_turns_tokens_into_pounds() -> None:
@@ -41,4 +44,18 @@ def test_a_config_file_missing_a_setting_names_it(tmp_path: Path) -> None:
     path.write_text("[caps]\nmax_notices = 5\n", encoding="utf-8")
 
     with pytest.raises(ConfigError, match="max_cost_gbp"):
+        load_settings(path)
+
+
+@pytest.mark.parametrize("pace", ["nan", "inf", "-1"])
+def test_fetch_pace_must_be_finite_and_non_negative(tmp_path: Path, pace: str) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text(
+        "[caps]\nmax_notices = 5\nmax_cost_gbp = 0.5\n"
+        '[rule_filter]\ncpv_prefixes = ["72"]\nteam_words = ["AI"]\n'
+        f"[fetch]\npace_seconds = {pace}\nwindow_hours = 6\nretries = 3\n"
+        "retry_wait_seconds = 10\nrate_limit_wait_seconds = 60\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="pace_seconds"):
         load_settings(path)

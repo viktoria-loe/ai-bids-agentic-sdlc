@@ -1,5 +1,6 @@
 """Caps, prices and the rule filter's settings, from the one config file (#30)."""
 
+import math
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -37,10 +38,25 @@ class RuleFilterSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class FetchSettings:
+    pace_seconds: float
+    window_hours: int
+    retries: int
+    retry_wait_seconds: float
+    rate_limit_wait_seconds: float
+
+
+def _default_fetch() -> FetchSettings:
+    text = files("bids.assess").joinpath("defaults.toml").read_text(encoding="utf-8")
+    return _fetch(_table(tomllib.loads(text), "fetch"))
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     caps: Caps
     rule_filter: RuleFilterSettings
     prices: Mapping[str, Price] = field(default_factory=dict[str, Price])
+    fetch: FetchSettings = field(default_factory=_default_fetch)
 
     def price_for(self, deployment: str) -> Price:
         try:
@@ -66,8 +82,10 @@ def load_settings(path: Path | None = None) -> Settings:
     )
     rules = _table(data, "rule_filter")
     prices = _table(data, "prices", required=False)
+    fetch = _fetch(_table(data, "fetch")) if "fetch" in data else _default_fetch()
     return Settings(
         caps=caps,
+        fetch=fetch,
         rule_filter=RuleFilterSettings(
             cpv_prefixes=_texts(rules, "cpv_prefixes"),
             team_words=_texts(rules, "team_words"),
@@ -80,6 +98,25 @@ def load_settings(path: Path | None = None) -> Settings:
             for name, table in ((name, _table(prices, name)) for name in prices)
         },
     )
+
+
+def _fetch(table: Mapping[str, object]) -> FetchSettings:
+    result = FetchSettings(
+        pace_seconds=_number(table, "pace_seconds"),
+        window_hours=_int(table, "window_hours"),
+        retries=_int(table, "retries"),
+        retry_wait_seconds=_number(table, "retry_wait_seconds"),
+        rate_limit_wait_seconds=_number(table, "rate_limit_wait_seconds"),
+    )
+    for name in ("pace_seconds", "retry_wait_seconds", "rate_limit_wait_seconds"):
+        value = getattr(result, name)
+        if not math.isfinite(value) or value < 0:
+            raise ConfigError(f'"{name}" must be finite and non-negative')
+    if result.window_hours <= 0:
+        raise ConfigError('"window_hours" must be positive')
+    if result.retries < 0:
+        raise ConfigError('"retries" must be non-negative')
+    return result
 
 
 def _table(data: Mapping[str, object], name: str, *, required: bool = True) -> dict[str, object]:

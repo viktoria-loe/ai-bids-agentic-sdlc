@@ -1,0 +1,14 @@
+{
+  "uri": "https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages",
+  "version": "1.1",
+  "releases": [
+    {
+      "ocid": "ocds-h6vhtk-abcdef",
+      "id": "synthetic-release",
+      "date": "2026-11-30T00:00:00Z",
+      "tag": ["tender"],
+      "tender": {"title": "Synthetic opportunity"}
+    }
+  ],
+  "links": {}
+}
