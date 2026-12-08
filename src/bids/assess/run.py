@@ -192,9 +192,7 @@ def run_assess(
                         "",
                     ]
                 )
-        _mark_sample(
-            label_file, run_id if sample_seed is None else sample_seed, sample_turned_down
-        )
+        _mark_sample(label_file, run_id if sample_seed is None else sample_seed, sample_turned_down)
         _log(
             log,
             event="end",
