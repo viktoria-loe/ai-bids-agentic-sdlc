@@ -56,6 +56,7 @@ class Settings:
     caps: Caps
     rule_filter: RuleFilterSettings
     prices: Mapping[str, Price] = field(default_factory=dict[str, Price])
+    sample_turned_down: int = 10
     fetch: FetchSettings = field(default_factory=_default_fetch)
 
     def price_for(self, deployment: str) -> Price:
@@ -81,6 +82,10 @@ def load_settings(path: Path | None = None) -> Settings:
         max_cost_gbp=_number(caps_table, "max_cost_gbp"),
     )
     rules = _table(data, "rule_filter")
+    labelling = _table(data, "labelling")
+    sample_turned_down = _int(labelling, "sample_turned_down")
+    if sample_turned_down < 0:
+        raise ConfigError('"sample_turned_down" must be non-negative')
     prices = _table(data, "prices", required=False)
     fetch = _fetch(_table(data, "fetch")) if "fetch" in data else _default_fetch()
     return Settings(
@@ -90,6 +95,7 @@ def load_settings(path: Path | None = None) -> Settings:
             cpv_prefixes=_texts(rules, "cpv_prefixes"),
             team_words=_texts(rules, "team_words"),
         ),
+        sample_turned_down=sample_turned_down,
         prices={
             name: Price(
                 input_per_million_gbp=_number(table, "input_per_million_gbp"),

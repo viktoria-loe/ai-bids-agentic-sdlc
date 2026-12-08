@@ -7,6 +7,7 @@ nor this module prints tender text or any credential.
 
 import csv
 import json
+import random
 import secrets
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -74,6 +75,8 @@ def run_assess(
     price: Price,
     runs_dir: Path,
     run_id: str,
+    sample_turned_down: int,
+    sample_seed: str | None = None,
     options: Mapping[str, object],
     commit: str,
 ) -> RunResult:
@@ -89,7 +92,7 @@ def run_assess(
     stopped_by: Cap | None = None
     with (
         (run_dir / "verdicts.jsonl").open("w", encoding="utf-8") as verdicts,
-        (run_dir / "to-label.csv").open("w", encoding="utf-8-sig", newline="") as label_file,
+        (run_dir / "to-label.csv").open("w+", encoding="utf-8-sig", newline="") as label_file,
         (run_dir / "run.log").open("w", encoding="utf-8") as log,
     ):
         labels = csv.writer(label_file)
@@ -106,6 +109,7 @@ def run_assess(
                 "label_reason",
                 "label_group",
                 "labeller",
+                "sample",
             ]
         )
         _log(
@@ -129,6 +133,7 @@ def run_assess(
                         "No",
                         0,
                         spreadsheet_safe(REASON),
+                        "",
                         "",
                         "",
                         "",
@@ -164,6 +169,7 @@ def run_assess(
                         "",
                         "",
                         "",
+                        "",
                     ]
                 )
                 _log(log, event="notice_error", run_id=run_id, notice_id=record.id, error=error)
@@ -183,8 +189,10 @@ def run_assess(
                         "",
                         "",
                         "",
+                        "",
                     ]
                 )
+        _mark_sample(label_file, run_id if sample_seed is None else sample_seed, sample_turned_down)
         _log(
             log,
             event="end",
@@ -210,6 +218,19 @@ def run_assess(
         cost_gbp=tally.cost_gbp,
         stopped_by=stopped_by,
     )
+
+
+def _mark_sample(label_file: IO[str], seed: str, size: int) -> None:
+    label_file.seek(0)
+    rows = list(csv.reader(label_file))
+    verdict_column = rows[0].index("verdict")
+    turned_down = [index for index, row in enumerate(rows[1:], 1) if row[verdict_column] == "No"]
+    # Sampling must be reproducible, not cryptographically unpredictable.
+    for index in random.Random(seed).sample(turned_down, min(size, len(turned_down))):  # noqa: S311
+        rows[index][-1] = "yes"
+    label_file.seek(0)
+    csv.writer(label_file).writerows(rows)
+    label_file.truncate()
 
 
 def _cap_reached(tally: "_Tally", caps: Caps) -> Cap | None:

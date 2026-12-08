@@ -7,6 +7,10 @@ max_notices = 200
 # Model spend in pounds, checked before each call. Override with --max-cost.
 max_cost_gbp = 2.0
 
+[labelling]
+# Random sample of turned-down notices to label in each run.
+sample_turned_down = 10
+
 [fetch]
 pace_seconds = 10
 window_hours = 6

@@ -13,9 +13,34 @@ def test_the_committed_defaults_load() -> None:
     assert settings.caps == Caps(max_notices=200, max_cost_gbp=2.0)
     assert settings.rule_filter.cpv_prefixes == ("72", "48")
     assert "AI" in settings.rule_filter.team_words
+    assert settings.sample_turned_down == 10
     assert settings.fetch.pace_seconds == 10
     assert settings.fetch.window_hours == 6
     assert settings.fetch.retries == 3
+
+
+@pytest.mark.parametrize("value", ["-1", "true", '"10"', "1.5"])
+def test_sample_size_must_be_a_nonnegative_integer(tmp_path: Path, value: str) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text(
+        "[caps]\nmax_notices = 5\nmax_cost_gbp = 0.5\n"
+        '[rule_filter]\ncpv_prefixes = ["72"]\nteam_words = ["AI"]\n'
+        f"[labelling]\nsample_turned_down = {value}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="sample_turned_down"):
+        load_settings(path)
+
+
+def test_sample_size_can_be_configured_to_zero(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text(
+        "[caps]\nmax_notices = 5\nmax_cost_gbp = 0.5\n"
+        '[rule_filter]\ncpv_prefixes = ["72"]\nteam_words = ["AI"]\n'
+        "[labelling]\nsample_turned_down = 0\n",
+        encoding="utf-8",
+    )
+    assert load_settings(path).sample_turned_down == 0
 
 
 def test_a_price_turns_tokens_into_pounds() -> None:
@@ -29,6 +54,7 @@ def test_a_deployment_with_no_price_cannot_run(tmp_path: Path) -> None:
     path.write_text(
         "[caps]\nmax_notices = 5\nmax_cost_gbp = 0.5\n"
         '[rule_filter]\ncpv_prefixes = ["72"]\nteam_words = ["AI"]\n'
+        "[labelling]\nsample_turned_down = 10\n"
         "[prices.priced]\ninput_per_million_gbp = 0.2\noutput_per_million_gbp = 0.8\n",
         encoding="utf-8",
     )
@@ -53,6 +79,7 @@ def test_fetch_pace_must_be_finite_and_non_negative(tmp_path: Path, pace: str) -
     path.write_text(
         "[caps]\nmax_notices = 5\nmax_cost_gbp = 0.5\n"
         '[rule_filter]\ncpv_prefixes = ["72"]\nteam_words = ["AI"]\n'
+        "[labelling]\nsample_turned_down = 10\n"
         f"[fetch]\npace_seconds = {pace}\nwindow_hours = 6\nretries = 3\n"
         "retry_wait_seconds = 10\nrate_limit_wait_seconds = 60\n",
         encoding="utf-8",

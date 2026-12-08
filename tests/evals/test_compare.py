@@ -1,6 +1,8 @@
 """Compare evaluation runs made entirely with the synthetic fixture."""
 
+import csv
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,7 @@ from bids.assess.config import Caps, Price, RuleFilterSettings, Settings
 from bids.assess.fake import FakeAssessor
 from bids.cli import main
 from bids.dataset.load import load_records
+from bids.dataset.record import TenderRecord
 from bids.evals.runner import run_eval
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "notices.jsonl"
@@ -16,6 +19,7 @@ SETTINGS = Settings(
     caps=Caps(max_notices=200, max_cost_gbp=2),
     rule_filter=RuleFilterSettings(cpv_prefixes=("72", "48"), team_words=("AI",)),
     prices={"test": Price(1, 5)},
+    sample_turned_down=1,
 )
 
 
@@ -27,6 +31,7 @@ def make_run(
     *,
     repeats: int = 3,
     caps: Caps = SETTINGS.caps,
+    records: list[TenderRecord] | None = None,
 ) -> Path:
     fake = FakeAssessor(
         answers={
@@ -35,18 +40,24 @@ def make_run(
         }
     )
     return run_eval(
-        load_records(set_path),
+        records if records is not None else load_records(set_path),
         fake,
         set_path=set_path,
         repeats=repeats,
         caps=caps,
         rule_filter=SETTINGS.rule_filter,
+        sample_turned_down=SETTINGS.sample_turned_down,
         price=Price(1, 5),
         runs_dir=root,
         run_id=name,
         deployment="test",
         commit="synthetic",
     )
+
+
+def sampled_ids(run_dir: Path) -> list[str]:
+    with (run_dir / "repeat-1" / "to-label.csv").open(encoding="utf-8-sig", newline="") as file:
+        return [row["id"] for row in csv.DictReader(file) if row["sample"] == "yes"]
 
 
 @pytest.fixture
@@ -96,6 +107,21 @@ def test_no_finished_repeat_names_the_run(
     assert compare(a, b) == 1
     assert "unfinished" in capsys.readouterr().err
     assert not (b / "compare-unfinished.md").exists()
+
+
+def test_eval_run_ids_seed_distinct_samples_on_the_synthetic_fixture(
+    tmp_path: Path, dataset: Path
+) -> None:
+    fixture_records = load_records(dataset)
+    dropped_record = fixture_records[2]
+    records = [replace(dropped_record, id=f"fixture-sample-{number:02}") for number in range(30)]
+
+    first = make_run(tmp_path, dataset, "first-eval", repeats=1, records=records)
+    second = make_run(tmp_path, dataset, "second-eval", repeats=1, records=records)
+
+    assert len(sampled_ids(first)) == 1
+    assert len(sampled_ids(second)) == 1
+    assert sampled_ids(first) != sampled_ids(second)
 
 
 @pytest.mark.parametrize("different_set", [True, False])

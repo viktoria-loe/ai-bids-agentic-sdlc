@@ -104,6 +104,7 @@ def _eval(
             caps=caps,
             rule_filter=settings.rule_filter,
             price=price,
+            sample_turned_down=settings.sample_turned_down,
             runs_dir=runs_dir,
             run_id=run_id,
             deployment=deployment,
@@ -164,6 +165,7 @@ def _assess(
             caps=caps,
             rule_filter=settings.rule_filter,
             price=price,
+            sample_turned_down=settings.sample_turned_down,
             runs_dir=runs_dir,
             run_id=run_id,
             options={

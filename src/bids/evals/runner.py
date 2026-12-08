@@ -23,6 +23,7 @@ def run_eval(
     repeats: int,
     caps: Caps,
     rule_filter: RuleFilterSettings,
+    sample_turned_down: int,
     price: Price,
     runs_dir: Path,
     run_id: str,
@@ -75,8 +76,10 @@ def run_eval(
                     caps=Caps(caps.max_notices - assessed, caps.max_cost_gbp - total_cost),
                     rule_filter=rule_filter,
                     price=price,
+                    sample_turned_down=sample_turned_down,
                     runs_dir=run_dir,
                     run_id=f"repeat-{number}",
+                    sample_seed=f"{run_id}-repeat-{number}",
                     options={"file": str(set_path), "deployment": deployment},
                     commit=commit,
                 )
