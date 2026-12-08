@@ -37,6 +37,29 @@ Source: the builder's research, 1 to 2 Dec 2026, from the pages linked above.
 
 Source: the builder's tests against the Find a Tender API, 1 to 2 Dec 2026, and the pages linked above.
 
+## The first real week
+
+The week of 23 Nov 2026 (Monday to Sunday, UK time), run through `bids fetch --week 2026-11-23` and then `bids assess` with `gpt-5.4-mini`, on 8 Dec 2026. Counts only.
+
+| Step | Count |
+| --- | --- |
+| Releases read | 2,425, in 46 calls over 451 seconds |
+| Opportunity notices kept | 666: UK1 42, UK2 199, UK3 22, UK4 403 |
+| Dropped | 1,759: UK7 898, UK6 346, UK5 98, UK12 52, UK10 22, UK11 19, UK15 11, UK9 2, UK14 1, and 310 with no notice type |
+| Merged as repeats | 91 |
+| Written to the week file | 575 |
+| Kept by the rule filter | 82: UK1 6, UK2 41, UK3 3, UK4 32 |
+| Assessed | 82, no errors: Yes 9, Maybe 45, No 28 |
+| Model cost | £0.0757 (64,462 tokens in, 9,302 out), in 153 seconds |
+
+- **Cost is far under target.** About £0.08 for the week against the £5 target (record 0009), so three repeats, the LLM judge and reading documents all fit.
+- **Early notices are a third of the week.** UK1 to UK3 were 263 of the 666 opportunity notices, and half of what the rule filter kept (50 of 82). Reading the notice type from planning documents (#93) is what brings them in.
+- **The older-regulation releases are many.** 310 releases had no notice type, which here means notices under the older regulations, dropped by design (record 0010). Whether some are opportunities the team would want is for the coverage check (#76).
+- **The assessor hedges.** Maybe was 45 of the 82 it assessed, more than Yes and No together. Labelling (#90) will show whether those are worth a look or noise.
+- **Against the brief's sample week** (597 opportunity notices, 106 kept by the rules, 17 worth a look, 5 strong): this week kept 666 opportunity notices, 575 after merging repeats, and the rule filter kept 82. The sample was a different window (releases updated 24 to 30 Nov), counted by a one-off script before repeats were merged, so the gap is no sign of a fault. The assessor's 9 Yes and 45 Maybe are not yet comparable with the sample's 17 and 5, which were a first reading during scoping, not labels.
+
+Source: the builder's run of `bids fetch` and `bids assess` at commit `6617f98`, 8 Dec 2026 (#75).
+
 ## Buyer portals and documents
 
 Finding tenders can be automated; fetching their documents stays with a person. The Procurement Act requires tender documents to be free and online, linked from the notice, but every portal puts them behind a personal login and a "register interest" click (what the bids function calls an EOI). In a competitive flexible procedure, later-stage documents go only to suppliers who pass the first stage ([guidance](https://www.gov.uk/government/publications/procurement-act-2023-guidance-documents-define-phase/competitive-tendering-procedures-html)).
