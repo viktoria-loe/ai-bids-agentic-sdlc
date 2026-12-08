@@ -1,0 +1,62 @@
+[
+  {
+    "id": "000001-2026",
+    "ocid": "ocds-synthetic-planning",
+    "date": "2026-06-01T10:00:00Z",
+    "buyer": {"name": "Example authority"},
+    "tender": {"title": "Synthetic planning service"},
+    "planning": {
+      "documents": [
+        {"id": "000001-2026", "noticeType": "UK2", "datePublished": "2026-06-01T10:00:00Z"}
+      ]
+    }
+  },
+  {
+    "id": "000002-2026",
+    "ocid": "ocds-synthetic-tender",
+    "date": "2026-06-02T10:00:00Z",
+    "buyer": {"name": "Example authority"},
+    "tender": {
+      "title": "Synthetic tender service",
+      "documents": [
+        {"id": "000002-2026", "noticeType": "UK4", "datePublished": "2026-06-02T10:00:00Z"}
+      ]
+    }
+  },
+  {
+    "id": "000003-2026",
+    "ocid": "ocds-synthetic-award",
+    "date": "2026-06-03T10:00:00Z",
+    "tender": {"title": "Synthetic award service"},
+    "awards": [
+      {
+        "documents": [
+          {"id": "000003-2026", "noticeType": "UK6", "datePublished": "2026-06-03T10:00:00Z"}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "000004-2026",
+    "ocid": "ocds-synthetic-contract",
+    "date": "2026-06-04T10:00:00Z",
+    "tender": {"title": "Synthetic contract service"},
+    "contracts": [
+      {
+        "documents": [
+          {"id": "000004-2026", "noticeType": "UK7", "datePublished": "2026-06-04T10:00:00Z"}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "000005-2026",
+    "ocid": "ocds-synthetic-no-match",
+    "date": "2026-06-05T10:00:00Z",
+    "tender": {
+      "title": "Synthetic unmatched service",
+      "legalBasis": {"id": "32014L0024"},
+      "documents": [{"id": "different", "noticeType": "UK4"}]
+    }
+  }
+]

@@ -1,6 +1,8 @@
 """Synthetic Find a Tender releases mapped without a network call."""
 
+import json
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -8,6 +10,7 @@ import pytest
 from bids.sources.notices import map_release, records_for_week
 
 MONDAY = date(2026, 6, 1)
+FIXTURES = Path(__file__).parents[1] / "fixtures" / "find_a_tender"
 
 
 def release(
@@ -29,6 +32,75 @@ def release(
         "buyer": {"name": buyer},
         "tender": {"title": title, "documents": [document]},
     }
+
+
+def move_documents(item: dict[str, Any], location: str) -> None:
+    documents = item["tender"].pop("documents")
+    documents.insert(0, {"id": "different", "noticeType": "UK7"})
+    if location in ("awards", "contracts"):
+        item[location] = [{}, {"documents": documents}]
+    else:
+        item.setdefault(location, {})["documents"] = documents
+
+
+@pytest.mark.parametrize("location", ["tender", "planning", "awards", "contracts"])
+def test_matching_document_supplies_type_and_publication_date(location: str) -> None:
+    item = release("000001-2026", "a", "2026-06-01T10:00:00Z")
+    move_documents(item, location)
+    item["date"] = "2026-06-08T10:00:00Z"
+    assert map_release(item).notice_type == "UK4"
+    result = records_for_week([item], MONDAY)
+    assert result.counts.kept_by_type == {"UK4": 1}
+    assert result.counts.outside_week == 0
+    item["date"] = "2026-06-01T10:00:00Z"
+    container = item[location][-1] if location in ("awards", "contracts") else item[location]
+    container["documents"][-1]["datePublished"] = "2026-06-08T10:00:00Z"
+    assert records_for_week([item], MONDAY).counts.outside_week == 1
+    del container["documents"][-1]["datePublished"]
+    assert records_for_week([item], MONDAY).counts.kept_by_type == {"UK4": 1}
+
+
+@pytest.mark.parametrize("notice_type", ["UK1", "UK2", "UK3"])
+def test_planning_opportunities_are_kept_without_optional_fields(notice_type: str) -> None:
+    item = release("000001-2026", "a", "2026-06-01T10:00:00Z", notice_type)
+    move_documents(item, "planning")
+    result = records_for_week([item], MONDAY)
+    assert result.counts.kept_by_type == {notice_type: 1}
+    assert result.records == [map_release(item)]
+    assert result.records[0].value is None
+    assert result.records[0].deadline is None
+
+
+def test_matching_untyped_document_does_not_hide_a_typed_match() -> None:
+    item = release("000001-2026", "a", "2026-06-01T10:00:00Z", "UK2")
+    move_documents(item, "planning")
+    item["tender"]["documents"] = [{"id": item["id"], "datePublished": "2026-06-08T10:00:00Z"}]
+    assert map_release(item).notice_type == "UK2"
+    assert records_for_week([item], MONDAY).counts.kept_by_type == {"UK2": 1}
+
+
+def test_synthetic_week_counts_each_document_location_and_reconciles() -> None:
+    releases = json.loads((FIXTURES / "document_locations.json").read_text(encoding="utf-8"))
+    result = records_for_week(releases, MONDAY)
+    counts = result.counts
+    assert counts.releases_read == 5
+    assert counts.kept_by_type == {"UK2": 1, "UK4": 1}
+    assert counts.dropped_by_type == {"UK6": 1, "UK7": 1, "no notice type": 1}
+    assert counts.outside_week == 0
+    assert counts.merged == 0
+    assert counts.records == 2
+    assert counts.releases_read == (
+        sum(counts.kept_by_type.values())
+        + sum(counts.dropped_by_type.values())
+        + counts.outside_week
+    )
+    assert [map_release(item).notice_type for item in releases] == [
+        "UK2",
+        "UK4",
+        "UK6",
+        "UK7",
+        None,
+    ]
 
 
 def test_types_are_taken_only_from_the_matching_document_and_counted() -> None:
@@ -87,8 +159,10 @@ def test_week_is_local_time_and_uses_matching_document_date_with_release_fallbac
     assert result.counts.kept_by_type == {"UK4": 2}
 
 
-def test_maps_fields_and_lots_independently_of_week() -> None:
+@pytest.mark.parametrize("location", ["tender", "planning"])
+def test_maps_fields_and_lots_independently_of_week(location: str) -> None:
     item = release("123456-2026", "ocds-example", "2026-06-02T10:00:00Z", "UK3")
+    move_documents(item, location)
     item["tender"].update(
         {
             "description": "Overall description",
@@ -124,6 +198,7 @@ def test_maps_fields_and_lots_independently_of_week() -> None:
         "Overall description\n\nLot 1: First\nFirst description"
         "\n\nLot 2: Second\nSecond description"
     )
+    assert records_for_week([item], MONDAY).records == [record]
 
 
 def test_non_pound_and_missing_optional_fields_are_empty() -> None:
