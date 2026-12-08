@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+import bids.sources.fetch as fetch_module
 from bids.cli import main
 from bids.dataset.load import load_records
 from bids.sources.find_a_tender import CallReport, FetchError, FindATenderClient
@@ -154,3 +155,46 @@ def test_failed_fetch_logs_error_and_never_changes_week(
     assert entries[-1]["calls"] == 2
     output = capsys.readouterr()
     assert len(output.err.splitlines()) == 1
+
+
+@pytest.mark.parametrize(
+    ("instant", "expected"),
+    [
+        (datetime(2026, 3, 29, 22, 59, 59, tzinfo=UTC), 1),
+        (datetime(2026, 3, 29, 23, 0, 0, tzinfo=UTC), 0),
+    ],
+)
+def test_week_finishes_at_monday_midnight_in_london(
+    workdir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    instant: datetime,
+    expected: int,
+) -> None:
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return instant.astimezone(tz)
+
+    monkeypatch.setattr(fetch_module, "datetime", FixedDatetime)
+    client = FakeClient()
+    assert main(["fetch", "--week", "2026-03-23"], fetch_client=client) == expected
+    assert len(client.calls) == (expected == 0)
+
+
+def test_real_client_reports_all_calls_to_the_fetch_log(workdir: Path) -> None:
+    class FakeHttp:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def get(self, url: str) -> Response:
+            self.calls += 1
+            return Response(200, {}, b'{"releases": [], "links": {}}')
+
+    http = FakeHttp()
+    client = FindATenderClient(http, pace_seconds=0)
+    assert main(["fetch", "--week", "2026-03-23"], fetch_client=client) == 0
+    entries = log_entries(workdir)
+    calls = [entry for entry in entries if entry["event"] == "call"]
+    assert http.calls == len(calls) == entries[-1]["calls"] == 28
+    assert all(call["status"] == 200 and call["wait_seconds"] == 0 for call in calls)
+    assert load_records(workdir / "data/weeks/2026-03-23.jsonl") == []
