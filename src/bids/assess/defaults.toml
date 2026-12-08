@@ -11,6 +11,13 @@ max_cost_gbp = 2.0
 # Random sample of turned-down notices to label in each run.
 sample_turned_down = 10
 
+[fetch]
+pace_seconds = 10
+window_hours = 6
+retries = 3
+retry_wait_seconds = 10
+rate_limit_wait_seconds = 60
+
 [targets]
 recall_on_yes = 0.90
 yes_to_wrong_asks = 0.20
