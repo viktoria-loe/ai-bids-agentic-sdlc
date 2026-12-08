@@ -2,13 +2,14 @@
 
 import csv
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from bids.assess.assessor import Assessment
-from bids.assess.config import Caps, Price, RuleFilterSettings
+from bids.assess.config import Caps, Price, RuleFilterSettings, load_settings
 from bids.assess.fake import FakeAssessor
 from bids.assess.run import RUN_LOG_KEYS, RunResult, new_run_id, run_assess
 from bids.dataset.record import TenderRecord
@@ -105,6 +106,7 @@ def test_writes_excel_csv_for_every_reached_notice(tmp_path: Path) -> None:
         "label_reason",
         "label_group",
         "labeller",
+        "sample",
     ]
     assert [row["id"] for row in rows] == ["kept-1", "dropped-1", "kept-2"]
     assert [row["verdict"] for row in rows] == ["Yes", "No", "error"]
@@ -118,6 +120,51 @@ def test_writes_excel_csv_for_every_reached_notice(tmp_path: Path) -> None:
         for row in rows
         for field in ("label", "label_reason", "label_group", "labeller")
     )
+
+
+def sample_rows(result: RunResult) -> list[dict[str, str]]:
+    with (result.run_dir / "to-label.csv").open(encoding="utf-8-sig", newline="") as file:
+        return list(csv.DictReader(file))
+
+
+def test_sample_is_bounded_and_only_marks_turned_down_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = load_settings()
+    monkeypatch.setattr(
+        "bids.assess.run.load_settings",
+        lambda: replace(settings, sample_turned_down=2),
+        raising=False,
+    )
+    answers = {
+        "kept-1": json.dumps({"verdict": "No", "score": 10, "reasons": ["Fake"]}),
+        "kept-2": json.dumps({"verdict": "Maybe", "score": 50, "reasons": ["Fake"]}),
+        "kept-3": "bad output",
+    }
+    records = [kept(1), kept(2), kept(3), kept(4), *(dropped(n) for n in range(10))]
+    rows = sample_rows(run(tmp_path, records, assessor=FakeAssessor(answers=answers)))
+
+    assert sum(row["sample"] == "yes" for row in rows) == 2
+    assert all(row["sample"] in ("", "yes") for row in rows)
+    assert all(not row["sample"] for row in rows if row["verdict"] != "No")
+
+
+def test_sample_marks_all_turned_down_when_fewer_than_configured(tmp_path: Path) -> None:
+    answer = json.dumps({"verdict": "No", "score": 10, "reasons": ["Fake"]})
+    result = run(tmp_path, [kept(1), dropped(1)], assessor=FakeAssessor(answers={"kept-1": answer}))
+
+    assert [row["sample"] for row in sample_rows(result)] == ["yes", "yes"]
+
+
+def test_same_run_id_marks_same_random_rows(tmp_path: Path) -> None:
+    records = [dropped(n) for n in range(30)]
+    first = sample_rows(run(tmp_path / "first", records))
+    second = sample_rows(run(tmp_path / "second", records))
+
+    assert [row["id"] for row in first if row["sample"] == "yes"] == [
+        row["id"] for row in second if row["sample"] == "yes"
+    ]
+    assert sum(row["sample"] == "yes" for row in first) == 10
 
 
 @pytest.mark.parametrize("prefix", ["=", "+", "-", "@", "\t", "\r"])

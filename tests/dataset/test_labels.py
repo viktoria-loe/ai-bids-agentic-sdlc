@@ -48,6 +48,24 @@ def invoke(source: Path, csv_path: Path, *extra: str) -> int:
     return main(["label", "import", str(csv_path), "--from", str(source), "--set", "dev", *extra])
 
 
+@pytest.mark.parametrize("with_sample", [False, True])
+def test_import_ignores_optional_sample_column(
+    files: tuple[Path, Path, Path], with_sample: bool
+) -> None:
+    source, csv_path, target = files
+    fields = [*FIELDS, "sample"] if with_sample else FIELDS
+    with csv_path.open("w", encoding="utf-8-sig", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=fields)
+        writer.writeheader()
+        row = {"id": "n-1", "label": "Yes", "labeller": "tester"}
+        if with_sample:
+            row["sample"] = "yes"
+        writer.writerow(row)
+    assert invoke(source, csv_path) == 0
+    (record,) = load_records(target)
+    assert (record.id, record.label, record.labeller) == ("n-1", "Yes", "tester")
+
+
 @pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
 def test_import_preserves_full_notice_and_adds_label(
     files: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str], encoding: str
