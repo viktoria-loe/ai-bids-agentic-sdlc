@@ -185,6 +185,7 @@ dependencies = [
     { name = "azure-ai-projects" },
     { name = "azure-identity" },
     { name = "pydantic" },
+    { name = "tzdata" },
 ]
 
 [package.dev-dependencies]
@@ -200,6 +201,7 @@ requires-dist = [
     { name = "azure-ai-projects", specifier = ">=2.11.0" },
     { name = "azure-identity", specifier = ">=1.27.1" },
     { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "tzdata", specifier = ">=2026.6" },
 ]
 
 [package.metadata.requires-dev]
