@@ -45,6 +45,18 @@ def run_dirs(workdir: Path) -> list[Path]:
     return sorted((workdir / "runs").iterdir())
 
 
+def test_fetch_rejects_a_non_monday_before_contacting_the_client(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = main(["fetch", "--week", "2026-06-02"])
+
+    assert code == 1
+    output = capsys.readouterr()
+    assert not output.out
+    assert len(output.err.splitlines()) == 1
+    assert "Monday" in output.err
+
+
 def test_bids_assess_runs_the_fixture_end_to_end(
     workdir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

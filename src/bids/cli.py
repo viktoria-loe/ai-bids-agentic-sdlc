@@ -21,6 +21,9 @@ from bids.dataset.labels import import_labels
 from bids.dataset.load import DatasetError, load_records
 from bids.evals.compare import compare_runs
 from bids.evals.runner import rescore, run_eval
+from bids.sources.fetch import fetch_week
+from bids.sources.find_a_tender import FindATenderClient
+from bids.sources.http import UrllibHttpClient
 
 AssessorFactory = Callable[[str], Assessor]
 
@@ -30,6 +33,7 @@ def main(
     *,
     assessor_factory: AssessorFactory | None = None,
     settings: Settings | None = None,
+    fetch_client: FindATenderClient | None = None,
 ) -> int:
     """Run `bids`; returns the exit code. Tests pass a fake assessor and settings."""
     args = _parser().parse_args(argv)
@@ -38,6 +42,19 @@ def main(
             return _label(args)
         if args.command == "eval":
             return _eval(args, assessor_factory, settings or load_settings())
+        if args.command == "fetch":
+            fetch_settings = (settings or load_settings()).fetch
+            client = fetch_client or FindATenderClient(
+                UrllibHttpClient(),
+                pace_seconds=fetch_settings.pace_seconds,
+                window_hours=fetch_settings.window_hours,
+                retries=fetch_settings.retries,
+                retry_wait_seconds=fetch_settings.retry_wait_seconds,
+                rate_limit_wait_seconds=fetch_settings.rate_limit_wait_seconds,
+            )
+            return fetch_week(
+                args.week, client, replace=args.replace, run_id=new_run_id(), commit=_commit()
+            )
         return _assess(args, assessor_factory, settings or load_settings())
     except (ConfigError, DatasetError, OSError, ValueError) as error:
         print(f"bids {args.command}: {error}", file=sys.stderr)
@@ -217,6 +234,9 @@ def _commit() -> str:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="bids", description="Scan tender notices.")
     commands = parser.add_subparsers(dest="command", required=True)
+    fetch = commands.add_parser("fetch", help="Fetch a finished week of notices.")
+    fetch.add_argument("--week", required=True, help="Monday of the finished UK week (YYYY-MM-DD)")
+    fetch.add_argument("--replace", action="store_true", help="replace an existing week file")
     assess = commands.add_parser("assess", help="Assess a JSONL file of notices.")
     assess.add_argument("file", help="a JSONL set, such as data/weeks/2026-11-30.jsonl")
     assess.add_argument("--max-notices", type=int, help="notices sent to the model (cap)")
