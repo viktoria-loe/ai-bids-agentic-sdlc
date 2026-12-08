@@ -3,6 +3,7 @@
 import csv
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -68,6 +69,25 @@ def test_bids_assess_runs_the_fixture_end_to_end(
     out = capsys.readouterr().out
     assert run_dir.name in out
     assert "6 read, 5 kept by the rule filter, 5 assessed, 0 errors" in out
+
+
+def test_assess_uses_the_sample_size_from_settings(
+    workdir: Path,
+) -> None:
+    settings = replace(SETTINGS, sample_turned_down=0)
+    assert (
+        main(
+            ["assess", str(FIXTURE)],
+            assessor_factory=fake_factory(FakeAssessor()),
+            settings=settings,
+        )
+        == 0
+    )
+
+    (run_dir,) = run_dirs(workdir)
+    with (run_dir / "to-label.csv").open(encoding="utf-8-sig", newline="") as file:
+        rows = list(csv.DictReader(file))
+    assert all(not row["sample"] for row in rows)
 
 
 def test_the_console_never_prints_tender_text(

@@ -79,6 +79,7 @@ def test_fetch_pace_must_be_finite_and_non_negative(tmp_path: Path, pace: str) -
     path.write_text(
         "[caps]\nmax_notices = 5\nmax_cost_gbp = 0.5\n"
         '[rule_filter]\ncpv_prefixes = ["72"]\nteam_words = ["AI"]\n'
+        "[labelling]\nsample_turned_down = 10\n"
         f"[fetch]\npace_seconds = {pace}\nwindow_hours = 6\nretries = 3\n"
         "retry_wait_seconds = 10\nrate_limit_wait_seconds = 60\n",
         encoding="utf-8",

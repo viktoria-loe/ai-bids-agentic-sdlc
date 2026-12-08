@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import IO, Literal
 
 from bids.assess.assessor import Assessment, Assessor
-from bids.assess.config import Caps, Price, RuleFilterSettings, load_settings
+from bids.assess.config import Caps, Price, RuleFilterSettings
 from bids.assess.rule_filter import REASON, keeps
 from bids.dataset.labels import spreadsheet_safe
 from bids.dataset.record import TenderRecord
@@ -75,6 +75,8 @@ def run_assess(
     price: Price,
     runs_dir: Path,
     run_id: str,
+    sample_turned_down: int,
+    sample_seed: str | None = None,
     options: Mapping[str, object],
     commit: str,
 ) -> RunResult:
@@ -190,7 +192,9 @@ def run_assess(
                         "",
                     ]
                 )
-        _mark_sample(label_file, run_id, load_settings().sample_turned_down)
+        _mark_sample(
+            label_file, run_id if sample_seed is None else sample_seed, sample_turned_down
+        )
         _log(
             log,
             event="end",
@@ -218,12 +222,13 @@ def run_assess(
     )
 
 
-def _mark_sample(label_file: IO[str], run_id: str, size: int) -> None:
+def _mark_sample(label_file: IO[str], seed: str, size: int) -> None:
     label_file.seek(0)
     rows = list(csv.reader(label_file))
-    turned_down = [index for index, row in enumerate(rows[1:], 1) if row[4] == "No"]
+    verdict_column = rows[0].index("verdict")
+    turned_down = [index for index, row in enumerate(rows[1:], 1) if row[verdict_column] == "No"]
     # Sampling must be reproducible, not cryptographically unpredictable.
-    for index in random.Random(run_id).sample(turned_down, min(size, len(turned_down))):  # noqa: S311
+    for index in random.Random(seed).sample(turned_down, min(size, len(turned_down))):  # noqa: S311
         rows[index][-1] = "yes"
     label_file.seek(0)
     csv.writer(label_file).writerows(rows)
