@@ -17,6 +17,7 @@ Words Bids scanner uses with a particular meaning. One line each: the term, what
 | Team profile | The description of what the team delivers that the assessor judges against; kept in `data/`, never committed | A capability statement for buyers |
 | Golden set | Past tenders labelled by the team lead or builder; split into dev and hold-out | A list of tenders the team won |
 | Traps set | Notices that look like the team's work (IT codes, AI words) but are wrong asks, labelled No; "Yes to wrong asks" is counted on them; split into dev and hold-out | Random No notices |
+| Scanned set | Notices from real scans labelled by the builder or team lead, including a sample of turned-down notices; not split | The golden or traps sets, which hold confirmed labels and are split |
 | Weeks set | Full weeks of Find a Tender opportunity notices, mostly unlabelled, used for cost, volume and finding new tenders to label | A labelled set; it is not split |
 | Docs set | Notices with their public document packs, used to measure what the documents add to the assessor | Documents from internal stores, which are not used yet |
 | Dev set | The part of the golden and traps sets used to compare a change before and after | The hold-out set |
