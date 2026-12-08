@@ -57,11 +57,21 @@ def _required(value: object, field: str) -> str:
 
 def _document(release: Mapping[str, object]) -> Mapping[str, object]:
     notice_id = _required(release.get("id"), "id")
-    tender = _object(release.get("tender"))
-    for document in _objects(tender.get("documents")):
-        if document.get("id") == notice_id:
-            return document
-    return {}
+    containers = [
+        _object(release.get("tender")),
+        _object(release.get("planning")),
+        *_objects(release.get("awards")),
+        *_objects(release.get("contracts")),
+    ]
+    fallback: Mapping[str, object] = {}
+    for container in containers:
+        for document in _objects(container.get("documents")):
+            if document.get("id") == notice_id:
+                if _text(document.get("noticeType")) is not None:
+                    return document
+                if not fallback:
+                    fallback = document
+    return fallback
 
 
 def _published(release: Mapping[str, object], document: Mapping[str, object]) -> datetime:

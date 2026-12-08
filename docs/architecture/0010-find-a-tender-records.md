@@ -12,9 +12,14 @@ its notices and weeks.
 ## Decision
 
 - Keep opportunity notice types UK1 to UK4, including early notices; count
-  other types and notices with no type separately. The matching
-  `tender.documents` entry (its `id` is the release `id`) supplies `noticeType`
-  and `datePublished`; use the release `date` when the latter is missing.
+  other types and notices with no type separately. The matching document
+  (its `id` is the release `id`) supplies `noticeType` and `datePublished`.
+  Look in `tender.documents[]`, `planning.documents[]`,
+  `awards[].documents[]` and `contracts[].documents[]`, in that order.
+  Use the first matching document carrying a notice type; an untyped match
+  must not hide a later typed match. If no typed match exists, use the first
+  matching document for its date and count "no notice type".
+  Use the release `date` when the document's publish date is missing.
   Older-regulation releases can have no notice type and are counted as such.
 - A week is Monday 00:00 through the end of Sunday in `Europe/London`, using
   the publish instant converted from UTC, including British Summer Time.
@@ -40,7 +45,9 @@ its notices and weeks.
 Source: [feature #34](https://github.com/viktoria-loe/ai-bids-agentic-sdlc/issues/34),
 grilling Q2–Q4 and Q7, 7 Dec 2026; release fields checked against the public
 API and recorded in [ticket #72](https://github.com/viktoria-loe/ai-bids-agentic-sdlc/issues/72),
-7 Dec 2026. See also the [Find a Tender API documentation](https://www.find-tender.service.gov.uk/Developer/Documentation).
+7 Dec 2026. Document locations corrected from the public API field check in
+[ticket #93](https://github.com/viktoria-loe/ai-bids-agentic-sdlc/issues/93),
+8 Dec 2026. See also the [Find a Tender API documentation](https://www.find-tender.service.gov.uk/Developer/Documentation).
 
 ## Options considered
 
