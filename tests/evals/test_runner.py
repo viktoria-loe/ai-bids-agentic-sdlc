@@ -65,6 +65,7 @@ def test_judges_first_repeat_even_without_labels(tmp_path: Path) -> None:
     report = (run / "report.md").read_text()
     assert "Grounded: 100.0% (2 notices; uncalibrated)" in report
     assert "Matches: 100.0% (1 notices; uncalibrated)" in report
+    assert "## Code measures" in report
 
 
 def test_judge_spend_stops_further_assessments_at_cap(tmp_path: Path) -> None:

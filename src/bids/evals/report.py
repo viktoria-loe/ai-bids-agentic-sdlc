@@ -103,7 +103,7 @@ def write_report(run_dir: Path, records: list[TenderRecord], metadata: dict[str,
                 else "no notices"
             )
             lines.append(f"- {question.title()}: {rate} ({count} notices; uncalibrated)")
-        lines.append("")
+        lines.extend(["", "## Code measures", ""])
     if not finished:
         lines.extend(["Not scored: no repeat finished.", "Stability: not measured."])
     else:
