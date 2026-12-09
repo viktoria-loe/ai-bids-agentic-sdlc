@@ -58,11 +58,13 @@ def test_judges_first_repeat_even_without_labels(tmp_path: Path) -> None:
         judge_deployment="judge",
     )
     assert judge.calls == ["a", "b"]
-    rows = [json.loads(line) for line in (run / "judge.jsonl").read_text().splitlines()]
+    rows = [
+        json.loads(line) for line in (run / "judge.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
     assert rows[0]["grounded"]["pass"] is True
     assert rows[0]["matches"] is None
     assert rows[1]["matches"]["pass"] is True
-    report = (run / "report.md").read_text()
+    report = (run / "report.md").read_text(encoding="utf-8")
     assert "Grounded: 100.0% (2 notices; uncalibrated)" in report
     assert "Matches: 100.0% (1 notices; uncalibrated)" in report
     assert "## Code measures" in report
@@ -89,16 +91,18 @@ def test_judge_spend_stops_further_assessments_at_cap(tmp_path: Path) -> None:
         judge_price=Price(1, 0),
         judge_deployment="judge",
     )
-    metadata = json.loads((run / "eval.json").read_text())
+    metadata = json.loads((run / "eval.json").read_text(encoding="utf-8"))
     assert assessor.calls == ["0"]
     assert judge.calls == ["0"]
     assert metadata["stopped_by"] == "max_cost"
     assert metadata["assessor_cost_gbp"] == 0.002
     assert metadata["judge_cost_gbp"] == 0.001
     assert metadata["cost_gbp"] == 0.003
-    log = (run / "run.log").read_text()
+    log = (run / "run.log").read_text(encoding="utf-8")
     assert '"judge_cost_gbp": 0.001' in log
-    assert "Assessor cost: £0.0020; judge cost: £0.0010" in (run / "report.md").read_text()
+    assert "Assessor cost: £0.0020; judge cost: £0.0010" in (run / "report.md").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_malformed_judge_answer_is_counted_and_not_scored(tmp_path: Path) -> None:
@@ -120,8 +124,8 @@ def test_malformed_judge_answer_is_counted_and_not_scored(tmp_path: Path) -> Non
         judge_price=Price(1, 0),
         judge_deployment="judge",
     )
-    metadata = json.loads((run / "eval.json").read_text())
+    metadata = json.loads((run / "eval.json").read_text(encoding="utf-8"))
     assert metadata["errors"] == 1
-    report = (run / "report.md").read_text()
+    report = (run / "report.md").read_text(encoding="utf-8")
     assert "Grounded: no notices (0 notices; uncalibrated)" in report
     assert "Matches: no notices (0 notices; uncalibrated)" in report

@@ -501,8 +501,12 @@ def test_final_is_refused_for_other_sets_before_any_call(
 def test_holdout_use_is_logged_before_calls_and_rescoring_does_not_log(
     workdir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (workdir / "data" / "holdout.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
-    (workdir / "data" / "dev.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
+    (workdir / "data" / "holdout.jsonl").write_text(
+        FIXTURE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (workdir / "data" / "dev.jsonl").write_text(
+        FIXTURE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     runs = workdir / "custom-runs"
     log = runs / "holdout-log.jsonl"
     monkeypatch.setattr("bids.cli._commit", lambda: "abc123")
@@ -530,12 +534,12 @@ def test_holdout_use_is_logged_before_calls_and_rescoring_does_not_log(
         )
         == 0
     )
-    (entry,) = [json.loads(line) for line in log.read_text().splitlines()]
+    (entry,) = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     run_dir = runs / entry["run_id"]
     assert entry["commit"] == "abc123"
     assert entry["reason"] == "final check"
     assert date.fromisoformat(entry["date"])
-    assert "Hold-out uses: 1" in (run_dir / "report.md").read_text()
+    assert "Hold-out uses: 1" in (run_dir / "report.md").read_text(encoding="utf-8")
 
     assert (
         main(
@@ -546,22 +550,26 @@ def test_holdout_use_is_logged_before_calls_and_rescoring_does_not_log(
         == 0
     )
     dev_dir = next(path for path in runs.iterdir() if path.is_dir() and path != run_dir)
-    assert "Hold-out uses: 1" in (dev_dir / "report.md").read_text()
-    before = log.read_text()
+    assert "Hold-out uses: 1" in (dev_dir / "report.md").read_text(encoding="utf-8")
+    before = log.read_text(encoding="utf-8")
     monkeypatch.delenv("BIDS_MODEL_DEPLOYMENT")
     assert main(["eval", "--score", str(run_dir)], settings=SETTINGS) == 0
-    assert log.read_text() == before
-    assert "Hold-out uses: 1" in (run_dir / "report.md").read_text()
+    assert log.read_text(encoding="utf-8") == before
+    assert "Hold-out uses: 1" in (run_dir / "report.md").read_text(encoding="utf-8")
 
 
 def test_holdout_failed_run_is_logged_before_assessment(
     workdir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (workdir / "data" / "holdout.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
+    (workdir / "data" / "holdout.jsonl").write_text(
+        FIXTURE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     log = workdir / "runs" / "holdout-log.jsonl"
 
     def fail(*args: object, **kwargs: object) -> None:
-        assert json.loads(log.read_text().splitlines()[0])["reason"] == "failure check"
+        assert (
+            json.loads(log.read_text(encoding="utf-8").splitlines()[0])["reason"] == "failure check"
+        )
         raise RuntimeError("synthetic failure")
 
     monkeypatch.setattr("bids.evals.runner.run_assess", fail)
@@ -573,12 +581,14 @@ def test_holdout_failed_run_is_logged_before_assessment(
         )
         == 1
     )
-    assert len(log.read_text().splitlines()) == 1
+    assert len(log.read_text(encoding="utf-8").splitlines()) == 1
 
 
 def test_report_counts_no_log_and_a_capped_holdout_use(workdir: Path) -> None:
     for name in ("dev", "holdout"):
-        (workdir / "data" / f"{name}.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
+        (workdir / "data" / f"{name}.jsonl").write_text(
+            FIXTURE.read_text(encoding="utf-8"), encoding="utf-8"
+        )
     assert (
         main(
             ["eval", "--no-judge", "--set", "dev", "--repeats", "1"],
@@ -588,7 +598,7 @@ def test_report_counts_no_log_and_a_capped_holdout_use(workdir: Path) -> None:
         == 0
     )
     (dev_dir,) = run_dirs(workdir)
-    assert "Hold-out uses: 0" in (dev_dir / "report.md").read_text()
+    assert "Hold-out uses: 0" in (dev_dir / "report.md").read_text(encoding="utf-8")
     assert (
         main(
             ["eval", "--no-judge", "--set", "holdout", "--final", "capped", "--max-notices", "0"],
@@ -598,9 +608,9 @@ def test_report_counts_no_log_and_a_capped_holdout_use(workdir: Path) -> None:
         == 0
     )
     log = workdir / "runs" / "holdout-log.jsonl"
-    assert len(log.read_text().splitlines()) == 1
-    run_dir = workdir / "runs" / json.loads(log.read_text())["run_id"]
-    assert "Hold-out uses: 1" in (run_dir / "report.md").read_text()
+    assert len(log.read_text(encoding="utf-8").splitlines()) == 1
+    run_dir = workdir / "runs" / json.loads(log.read_text(encoding="utf-8"))["run_id"]
+    assert "Hold-out uses: 1" in (run_dir / "report.md").read_text(encoding="utf-8")
     assert (
         main(
             [
@@ -618,16 +628,18 @@ def test_report_counts_no_log_and_a_capped_holdout_use(workdir: Path) -> None:
         )
         == 0
     )
-    entries = [json.loads(line) for line in log.read_text().splitlines()]
+    entries = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     assert len(entries) == 2
     assert entries[1]["reason"] == "second\ncheck"
     assert entries[0]["run_id"] != entries[1]["run_id"]
     assert main(["eval", "--score", str(dev_dir)], settings=SETTINGS) == 0
-    assert "Hold-out uses: 2" in (dev_dir / "report.md").read_text()
+    assert "Hold-out uses: 2" in (dev_dir / "report.md").read_text(encoding="utf-8")
 
 
 def test_unwritable_holdout_log_stops_before_assessment(workdir: Path) -> None:
-    (workdir / "data" / "holdout.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
+    (workdir / "data" / "holdout.jsonl").write_text(
+        FIXTURE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     (workdir / "runs" / "holdout-log.jsonl").mkdir(parents=True)
     fake = FakeAssessor()
 
