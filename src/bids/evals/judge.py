@@ -51,7 +51,7 @@ class Judge(Protocol):
 
 def assessor_reasons(output: AssessorOutput) -> list[str]:
     """Keep the assessor's evolving reason format in one place."""
-    return output.reasons
+    return output.points
 
 
 def judgement_from_text(

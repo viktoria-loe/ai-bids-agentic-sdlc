@@ -14,7 +14,18 @@ Answer with:
 - verdict: "Yes" if the team should go for it, "Maybe" if it is worth a person's \
 look but the notice alone cannot settle it, "No" if it is not for the team.
 - score: 0 to 100, how well the tender fits the team.
-- reasons: one to five short reasons, each pointing at something in the notice.
+- fit: points that count for the team.
+- uncertain: points the notice leaves open. For a Maybe, name the missing \
+information, using these terms where one fits: team size, tech stack, scope, \
+duration, security clearance, value.
+- against: points that count against the team.
+Each list has zero to four short points, with at least one point overall. \
+Every point must refer to something in the notice, or say what it does not state; \
+do not invent details.
+- facts: stack (technology), capacity (team size), clearance (security clearance), \
+location (delivery location), support (support or managed-service element), \
+mobile (mobile-app element). Give each in a few words, or null when the notice \
+does not say. Do not infer missing facts.
 
 Team profile:
 {profile}

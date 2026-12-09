@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from bids.assess.config import Caps, Price, RuleFilterSettings
-from bids.assess.fake import FakeAssessor
+from bids.assess.fake import DEFAULT_ANSWER, FakeAssessor
 from bids.dataset.record import TenderRecord
 from bids.evals.judge import Judgement
 from bids.evals.runner import run_eval
@@ -125,3 +125,40 @@ def test_malformed_judge_answer_is_counted_and_not_scored(tmp_path: Path) -> Non
     report = (run / "report.md").read_text()
     assert "Grounded: no notices (0 notices; uncalibrated)" in report
     assert "Matches: no notices (0 notices; uncalibrated)" in report
+
+
+def test_disagreement_report_reads_points_and_preserves_error_and_filter_reasons(
+    tmp_path: Path,
+) -> None:
+    answer = {
+        **json.loads(DEFAULT_ANSWER),
+        "fit": ["Python service."],
+        "uncertain": ["Team size not stated."],
+        "against": ["On-site support."],
+    }
+    records = [
+        TenderRecord(id="a", source="fixture", title="AI", label="No"),
+        TenderRecord(id="b", source="fixture", title="AI error", label="Yes"),
+        TenderRecord(id="c", source="fixture", title="Roof works", label="Yes"),
+    ]
+    run = run_eval(
+        records,
+        FakeAssessor({"a": json.dumps(answer), "b": "not JSON"}),
+        set_path=tmp_path / "set.jsonl",
+        repeats=1,
+        caps=Caps(100, 10),
+        rule_filter=RuleFilterSettings(cpv_prefixes=(), team_words=("AI",)),
+        sample_turned_down=0,
+        price=Price(1, 5),
+        runs_dir=tmp_path,
+        run_id="run",
+        deployment="assessor",
+        commit="synthetic",
+    )
+    report = (run / "report.md").read_text()
+    assert (
+        "- Repeat 1: AI — label: No; verdict: Yes; reasons: "
+        "Fit: Python service.; Uncertain: Team size not stated.; Against: On-site support."
+    ) in report
+    assert "verdict: error; reasons: model output did not fit the schema" in report
+    assert "verdict: No; reasons: rule filter" in report

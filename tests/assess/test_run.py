@@ -9,7 +9,7 @@ import pytest
 
 from bids.assess.assessor import Assessment
 from bids.assess.config import Caps, Price, RuleFilterSettings
-from bids.assess.fake import FakeAssessor
+from bids.assess.fake import DEFAULT_ANSWER, FakeAssessor
 from bids.assess.run import RUN_LOG_KEYS, RunResult, new_run_id, run_assess
 from bids.dataset.record import TenderRecord
 
@@ -68,9 +68,9 @@ def test_writes_one_verdict_line_per_notice(tmp_path: Path) -> None:
 
     assert result.run_dir == tmp_path / "runs" / "20261207T100000Z-abcd"
     assert verdict_lines(result) == [
-        {"id": "kept-1", "verdict": "Yes", "score": 80, "reasons": ["Fake: fits the profile."]},
+        {"id": "kept-1", **json.loads(DEFAULT_ANSWER)},
         {"id": "dropped-1", "verdict": "No", "score": 0, "reasons": ["rule filter"]},
-        {"id": "kept-2", "verdict": "Yes", "score": 80, "reasons": ["Fake: fits the profile."]},
+        {"id": "kept-2", **json.loads(DEFAULT_ANSWER)},
     ]
     assert (result.read, result.kept, result.assessed, result.errors) == (3, 2, 2, 0)
     assert result.stopped_by is None
@@ -132,8 +132,8 @@ def sample_rows(result: RunResult) -> list[dict[str, str]]:
 
 def test_sample_is_bounded_and_only_marks_turned_down_rows(tmp_path: Path) -> None:
     answers = {
-        "kept-1": json.dumps({"verdict": "No", "score": 10, "reasons": ["Fake"]}),
-        "kept-2": json.dumps({"verdict": "Maybe", "score": 50, "reasons": ["Fake"]}),
+        "kept-1": json.dumps({**json.loads(DEFAULT_ANSWER), "verdict": "No", "score": 10}),
+        "kept-2": json.dumps({**json.loads(DEFAULT_ANSWER), "verdict": "Maybe", "score": 50}),
         "kept-3": "bad output",
     }
     records = [kept(1), kept(2), kept(3), kept(4), *(dropped(n) for n in range(10))]
@@ -147,7 +147,7 @@ def test_sample_is_bounded_and_only_marks_turned_down_rows(tmp_path: Path) -> No
 
 
 def test_sample_marks_all_turned_down_when_fewer_than_configured(tmp_path: Path) -> None:
-    answer = json.dumps({"verdict": "No", "score": 10, "reasons": ["Fake"]})
+    answer = json.dumps({**json.loads(DEFAULT_ANSWER), "verdict": "No", "score": 10})
     result = run(
         tmp_path,
         [kept(1), dropped(1)],
@@ -179,7 +179,7 @@ def test_csv_escapes_spreadsheet_formula_text(tmp_path: Path, prefix: str) -> No
         url=f"{prefix}url",
         cpv_codes=("72000000",),
     )
-    answer = json.dumps({"verdict": "Yes", "score": 80, "reasons": [f"{prefix}reason"]})
+    answer = json.dumps({**json.loads(DEFAULT_ANSWER), "fit": [f"{prefix}reason"]})
     result = run(tmp_path, [record], assessor=FakeAssessor(answers={record.id: answer}))
 
     with (result.run_dir / "to-label.csv").open(encoding="utf-8-sig", newline="") as file:
@@ -189,9 +189,9 @@ def test_csv_escapes_spreadsheet_formula_text(tmp_path: Path, prefix: str) -> No
         ("title", record.title),
         ("buyer", record.buyer),
         ("url", record.url),
-        ("reasons", f"{prefix}reason"),
     ):
         assert row[column] == f"'{value}"
+    assert row["reasons"] == f"Fit: {prefix}reason"
     assert verdict_lines(result)[0]["id"] == record.id
 
 
@@ -218,8 +218,11 @@ def test_the_rule_filter_drops_without_calling_the_model(tmp_path: Path) -> None
     assert fake.calls == ["kept-1"]
 
 
-def test_output_that_does_not_fit_is_an_error_and_the_run_carries_on(tmp_path: Path) -> None:
-    fake = FakeAssessor(answers={"kept-1": "I think Yes"})
+@pytest.mark.parametrize("answer", ["I think Yes", '{"verdict": "Yes", "score": 80}'])
+def test_output_that_does_not_fit_is_an_error_and_the_run_carries_on(
+    tmp_path: Path, answer: str
+) -> None:
+    fake = FakeAssessor(answers={"kept-1": answer})
 
     result = run(tmp_path, [kept(1), kept(2)], assessor=fake)
 
@@ -229,6 +232,30 @@ def test_output_that_does_not_fit_is_an_error_and_the_run_carries_on(tmp_path: P
     assert str(first["reasons"]).startswith("['model output did not fit the schema")
     assert second["verdict"] == "Yes"
     assert (result.assessed, result.errors) == (2, 1)
+
+
+def test_csv_points_have_category_prefixes_and_jsonl_has_facts(tmp_path: Path) -> None:
+    answer = {
+        **json.loads(DEFAULT_ANSWER),
+        "fit": ["Integration work.", "Python service."],
+        "uncertain": ["Team size not stated."],
+        "against": ["On-site support."],
+        "facts": {
+            "stack": "Python",
+            "capacity": None,
+            "clearance": None,
+            "location": "On-site",
+            "support": "Support included",
+            "mobile": None,
+        },
+    }
+    result = run(tmp_path, [kept(1)], assessor=FakeAssessor({"kept-1": json.dumps(answer)}))
+
+    assert verdict_lines(result) == [{"id": "kept-1", **answer}]
+    assert sample_rows(result)[0]["reasons"] == (
+        "Fit: Integration work.\nFit: Python service.\n"
+        "Uncertain: Team size not stated.\nAgainst: On-site support."
+    )
 
 
 def test_the_notice_cap_stops_the_run_and_says_so(tmp_path: Path) -> None:

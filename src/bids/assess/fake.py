@@ -6,7 +6,16 @@ from collections.abc import Mapping
 from bids.assess.assessor import Assessment, assessment_from_text
 from bids.dataset.record import TenderRecord
 
-DEFAULT_ANSWER = json.dumps({"verdict": "Yes", "score": 80, "reasons": ["Fake: fits the profile."]})
+DEFAULT_ANSWER = json.dumps(
+    {
+        "verdict": "Yes",
+        "score": 80,
+        "fit": ["Fake: fits the profile."],
+        "uncertain": [],
+        "against": [],
+        "facts": dict.fromkeys(("stack", "capacity", "clearance", "location", "support", "mobile")),
+    }
+)
 
 
 class FakeAssessor:

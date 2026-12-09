@@ -5,9 +5,9 @@ Tests use `bids.assess.fake.FakeAssessor`; real runs use
 """
 
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Literal, Protocol, Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from bids.dataset.record import TenderRecord
 
@@ -20,11 +20,35 @@ OUTPUT_SCHEMA: dict[str, object] = {
     "properties": {
         "verdict": {"type": "string", "enum": ["Yes", "Maybe", "No"]},
         "score": {"type": "integer"},
-        "reasons": {"type": "array", "items": {"type": "string"}},
+        "fit": {"type": "array", "items": {"type": "string"}},
+        "uncertain": {"type": "array", "items": {"type": "string"}},
+        "against": {"type": "array", "items": {"type": "string"}},
+        "facts": {
+            "type": "object",
+            "properties": {
+                name: {"type": ["string", "null"]}
+                for name in ("stack", "capacity", "clearance", "location", "support", "mobile")
+            },
+            "required": ["stack", "capacity", "clearance", "location", "support", "mobile"],
+            "additionalProperties": False,
+        },
     },
-    "required": ["verdict", "score", "reasons"],
+    "required": ["verdict", "score", "fit", "uncertain", "against", "facts"],
     "additionalProperties": False,
 }
+
+
+class AssessorFacts(BaseModel):
+    """Delivery facts stated in the notice, or null when it does not say."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    stack: str | None
+    capacity: str | None
+    clearance: str | None
+    location: str | None
+    support: str | None
+    mobile: str | None
 
 
 class AssessorOutput(BaseModel):
@@ -34,7 +58,29 @@ class AssessorOutput(BaseModel):
 
     verdict: Verdict
     score: int = Field(ge=0, le=100)
-    reasons: list[str] = Field(min_length=1, max_length=5)
+    fit: list[str] = Field(max_length=4)
+    uncertain: list[str] = Field(max_length=4)
+    against: list[str] = Field(max_length=4)
+    facts: AssessorFacts
+
+    @model_validator(mode="after")
+    def has_a_point(self) -> Self:
+        if not (self.fit or self.uncertain or self.against):
+            raise ValueError("at least one point is required across fit, uncertain and against")
+        return self
+
+    @property
+    def points(self) -> list[str]:
+        """Flatten the categories for readers that need one list."""
+        return [
+            f"{category}: {point}"
+            for category, points in (
+                ("Fit", self.fit),
+                ("Uncertain", self.uncertain),
+                ("Against", self.against),
+            )
+            for point in points
+        ]
 
 
 @dataclass(frozen=True, slots=True)

@@ -161,7 +161,16 @@ def write_report(run_dir: Path, records: list[TenderRecord], metadata: dict[str,
                 record = by_id[cast(str, row["id"])]
                 label = "Yes" if record.label == "Fit but not bid" else record.label
                 if label is not None and row["verdict"] != label:
-                    reasons = "; ".join(cast(list[str], row["reasons"]))
+                    points = (
+                        cast(list[str], row["reasons"])
+                        if "reasons" in row
+                        else [
+                            f"{category.title()}: {point}"
+                            for category in ("fit", "uncertain", "against")
+                            for point in cast(list[str], row[category])
+                        ]
+                    )
+                    reasons = "; ".join(points)
                     lines.append(
                         f"- Repeat {number}: {record.title} — label: {record.label}; "
                         f"verdict: {row['verdict']}; reasons: {reasons}"
