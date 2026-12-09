@@ -17,6 +17,33 @@ def test_the_committed_defaults_load() -> None:
     assert settings.fetch.pace_seconds == 10
     assert settings.fetch.window_hours == 6
     assert settings.fetch.retries == 3
+    assert settings.split_seed == 42
+
+
+@pytest.mark.parametrize("value", ['"42"', "true", "1.5"])
+def test_split_seed_must_be_an_integer(tmp_path: Path, value: str) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text(
+        "[caps]\nmax_notices = 5\nmax_cost_gbp = 0.5\n"
+        '[rule_filter]\ncpv_prefixes = ["72"]\nteam_words = ["AI"]\n'
+        "[labelling]\nsample_turned_down = 10\n"
+        f"[split]\nseed = {value}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="seed"):
+        load_settings(path)
+
+
+def test_split_seed_can_be_configured(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text(
+        "[caps]\nmax_notices = 5\nmax_cost_gbp = 0.5\n"
+        '[rule_filter]\ncpv_prefixes = ["72"]\nteam_words = ["AI"]\n'
+        "[labelling]\nsample_turned_down = 10\n"
+        "[split]\nseed = 123\n",
+        encoding="utf-8",
+    )
+    assert load_settings(path).split_seed == 123
 
 
 @pytest.mark.parametrize("value", ["-1", "true", '"10"', "1.5"])

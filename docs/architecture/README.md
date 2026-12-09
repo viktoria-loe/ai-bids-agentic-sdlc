@@ -11,4 +11,5 @@ A decision record is a short file, `NNNN-short-title.md`, with:
 
 ## Records
 
+- [0011. Keep dev and hold-out assignments stable](0011-dev-and-holdout-split.md)
 - [0010. Find a Tender releases become one record per opportunity](0010-find-a-tender-records.md)

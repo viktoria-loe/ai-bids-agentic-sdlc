@@ -11,6 +11,9 @@ max_cost_gbp = 2.0
 # Random sample of turned-down notices to label in each run.
 sample_turned_down = 10
 
+[split]
+seed = 42
+
 [fetch]
 pace_seconds = 10
 window_hours = 6
