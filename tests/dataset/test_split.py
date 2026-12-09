@@ -121,3 +121,11 @@ def test_invalid_assignment_refused_without_writes(data: Path) -> None:
     before = {path: path.read_bytes() for path in data.iterdir()}
     assert main(["set", "split"]) == 1
     assert {path: path.read_bytes() for path in data.iterdir()} == before
+
+
+def test_stale_malformed_outputs_are_replaced(data: Path) -> None:
+    write_records(data / "golden.jsonl", [record("a")])
+    (data / "dev.jsonl").write_text("stale output\n")
+    (data / "holdout.jsonl").write_text("stale output\n")
+    assert main(["set", "split"]) == 0
+    assert sum(len(load_records(data / f"{part}.jsonl")) for part in ("dev", "holdout")) == 1

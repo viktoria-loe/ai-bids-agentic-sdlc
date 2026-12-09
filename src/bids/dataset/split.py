@@ -132,7 +132,11 @@ def split_sets(data: Path, *, seed: int) -> None:
     _write_assignments(data / "split.jsonl", assignments)
     for output_part, selected in outputs.items():
         path = data / f"{output_part}.jsonl"
-        if not path.exists() or load_records(path) != selected:
+        try:
+            unchanged = path.exists() and load_records(path) == selected
+        except DatasetError:
+            unchanged = False
+        if not unchanged:
             write_records(path, selected)
     for (label, group), dev, holdout, new_count in summaries:
         print(f"{label} / {group or '(no group)'}: dev {dev}, holdout {holdout}, new {new_count}")

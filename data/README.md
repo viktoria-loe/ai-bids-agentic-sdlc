@@ -9,14 +9,17 @@ Each set is a JSONL file: one tender record per line, with the fields of `Tender
 | `golden.jsonl` | Golden | Past tenders labelled by a person, with a reason and a label group where known. |
 | `traps.jsonl` | Traps | Notices that look like the team's work but are wrong asks: each labelled No, group `wrong-ask`. |
 | `scanned.jsonl` | Scanned | Notices from real scans, labelled by the builder or team lead (`labeller` says which); not split. |
-| `dev.jsonl` | Dev | The dev share of the golden and traps sets, written by the split (#33). Changes are compared on it. |
-| `holdout.jsonl` | Hold-out | The rest of the golden and traps sets, kept back. Run only with `bids eval --set holdout --final "<why>"`, which is logged ([record 0004](../docs/architecture/0004-tests.md)). |
+| `split.jsonl` | Assignments | One line per id with `id`, `part` and `assigned_on`, written by `bids set split` and retained even when a record is removed. |
+| `dev.jsonl` | Dev | The dev share of the golden and traps sets, written by `bids set split`. Changes are compared on it. |
+| `holdout.jsonl` | Hold-out | The rest of the golden and traps sets, written by `bids set split` and kept back. Run only with `bids eval --set holdout --final "<why>"`, which is logged ([record 0004](../docs/architecture/0004-tests.md)). |
 | `weeks/<week-start>.jsonl` | Weeks | One file per week of Find a Tender opportunity notices, named by the week's Monday (`2026-11-30.jsonl`). Mostly unlabelled; not split. |
 | `docs.jsonl` | Docs | Notices with public document packs; each record's `document_paths` point into `docs/<id>/`. Not split. |
 | `docs/<id>/` | Docs | One notice's public documents. |
 | `profile.md` | Team profile | What the team delivers, which the assessor judges against. |
 
-The golden and traps sets are split into dev and hold-out with one fixed seed (record 0003); #33 adds the command that does it.
+`bids set split` reads golden, traps and scanned (missing files count as empty),
+and sends new scanned ids to dev to avoid contaminating hold-out. It refuses an
+existing hold-out id found in scanned. See [record 0011](../docs/architecture/0011-dev-and-holdout-split.md).
 
 To add labels from a scan, fill in the label fields in its `to-label.csv`, including the
 turned-down rows marked `sample=yes`, then run
