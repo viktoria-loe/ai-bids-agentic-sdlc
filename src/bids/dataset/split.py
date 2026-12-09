@@ -22,7 +22,8 @@ def _optional_records(path: Path) -> list[TenderRecord]:
     return load_records(path)
 
 
-def _assignments(path: Path) -> dict[str, tuple[Part, str]]:
+def load_assignments(path: Path) -> dict[str, tuple[Part, str]]:
+    """Read the retained split ledger, validating each assignment."""
     if not path.exists():
         return {}
     result: dict[str, tuple[Part, str]] = {}
@@ -75,11 +76,24 @@ def _write_assignments(path: Path, assignments: dict[str, tuple[Part, str]]) -> 
             Path(temporary).unlink(missing_ok=True)
 
 
+def assigned_records(
+    records: list[TenderRecord], assignments: dict[str, tuple[Part, str]]
+) -> dict[str, list[TenderRecord]]:
+    """Select current records for each part, leaving out unassigned and removed ids."""
+    return {
+        part: sorted(
+            (r for r in records if r.id in assignments and assignments[r.id][0] == part),
+            key=lambda r: r.id,
+        )
+        for part in ("dev", "holdout")
+    }
+
+
 def split_sets(data: Path, *, seed: int) -> None:
     """Assign new IDs without moving old ones and rebuild both sets."""
     records = _optional_records(data / "golden.jsonl") + _optional_records(data / "traps.jsonl")
     scanned = {record.id for record in _optional_records(data / "scanned.jsonl")}
-    assignments = _assignments(data / "split.jsonl")
+    assignments = load_assignments(data / "split.jsonl")
     unlabelled = sorted(record.id for record in records if record.label is None)
     if unlabelled:
         raise ValueError(f"unlabelled ids: {', '.join(repr(id) for id in unlabelled)}")
@@ -125,10 +139,7 @@ def split_sets(data: Path, *, seed: int) -> None:
             counts[part] += 1
         summaries.append((stratum, counts["dev"], counts["holdout"], len(new)))
 
-    outputs = {
-        part: sorted((r for r in records if assignments[r.id][0] == part), key=lambda r: r.id)
-        for part in ("dev", "holdout")
-    }
+    outputs = assigned_records(records, assignments)
     _write_assignments(data / "split.jsonl", assignments)
     for output_part, selected in outputs.items():
         path = data / f"{output_part}.jsonl"
