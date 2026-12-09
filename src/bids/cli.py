@@ -14,18 +14,26 @@ from datetime import date
 from pathlib import Path
 
 from bids.assess.assessor import Assessor
-from bids.assess.config import Caps, ConfigError, Settings, load_settings
+from bids.assess.config import (
+    Caps,
+    ConfigError,
+    Settings,
+    judge_deployment_from_environment,
+    load_settings,
+)
 from bids.assess.foundry import FoundryAssessor, deployment_from_environment
 from bids.assess.run import RunResult, new_run_id, run_assess
 from bids.dataset.labels import import_labels
 from bids.dataset.load import DatasetError, load_records
 from bids.evals.compare import compare_runs
+from bids.evals.judge import FoundryJudge, Judge
 from bids.evals.runner import rescore, run_eval
 from bids.sources.fetch import fetch_week
 from bids.sources.find_a_tender import FindATenderClient
 from bids.sources.http import UrllibHttpClient
 
 AssessorFactory = Callable[[str], Assessor]
+JudgeFactory = Callable[[str], Judge]
 
 
 def main(
@@ -34,6 +42,7 @@ def main(
     assessor_factory: AssessorFactory | None = None,
     settings: Settings | None = None,
     fetch_client: FindATenderClient | None = None,
+    judge_factory: JudgeFactory | None = None,
 ) -> int:
     """Run `bids`; returns the exit code. Tests pass a fake assessor and settings."""
     args = _parser().parse_args(argv)
@@ -41,7 +50,7 @@ def main(
         if args.command == "label":
             return _label(args)
         if args.command == "eval":
-            return _eval(args, assessor_factory, settings or load_settings())
+            return _eval(args, assessor_factory, settings or load_settings(), judge_factory)
         if args.command == "fetch":
             fetch_settings = (settings or load_settings()).fetch
             client = fetch_client or FindATenderClient(
@@ -81,7 +90,10 @@ def _label(args: argparse.Namespace) -> int:
 
 
 def _eval(
-    args: argparse.Namespace, assessor_factory: AssessorFactory | None, settings: Settings
+    args: argparse.Namespace,
+    assessor_factory: AssessorFactory | None,
+    settings: Settings,
+    judge_factory: JudgeFactory | None,
 ) -> int:
     if args.final is not None and args.set != "holdout":
         raise ConfigError("--final is only for the hold-out set")
@@ -106,6 +118,13 @@ def _eval(
     profile = profile_path.read_text(encoding="utf-8")
     deployment = deployment_from_environment()
     price = settings.price_for(deployment)
+    judge_deployment = None
+    judge_price = None
+    if not args.no_judge:
+        judge_deployment = judge_deployment_from_environment()
+        if judge_deployment == deployment:
+            raise ConfigError("judge deployment must differ from the assessor deployment")
+        judge_price = settings.price_for(judge_deployment)
     caps = Caps(
         max_notices=args.max_notices if args.max_notices is not None else settings.caps.max_notices,
         max_cost_gbp=args.max_cost if args.max_cost is not None else settings.caps.max_cost_gbp,
@@ -127,6 +146,11 @@ def _eval(
             deployment=deployment,
             commit=_commit(),
             final_reason=args.final,
+            judge=(judge_factory or FoundryJudge.from_environment)(judge_deployment)
+            if judge_deployment
+            else None,
+            judge_price=judge_price,
+            judge_deployment=judge_deployment,
         )
     except Exception as error:
         print(
@@ -252,6 +276,7 @@ def _parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--final", help="reason for a final hold-out evaluation")
     evaluate.add_argument("--max-notices", type=int, help="notices sent to the model (cap)")
     evaluate.add_argument("--max-cost", type=float, help="model spend in pounds (cap)")
+    evaluate.add_argument("--no-judge", action="store_true", help="skip the LLM judge")
     evaluate.add_argument("--profile", default="data/profile.md", help="the team profile")
     evaluate.add_argument("--runs-dir", default="runs", help="where run folders go")
     label = commands.add_parser("label", help="Import labels into a set.")

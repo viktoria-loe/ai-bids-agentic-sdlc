@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
 
@@ -39,6 +40,71 @@ def fake_factory(fake: FakeAssessor) -> Callable[[str], Assessor]:
         return fake
 
     return make
+
+
+def test_eval_requires_judge_deployment_or_opt_out(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("BIDS_JUDGE_DEPLOYMENT", raising=False)
+    (workdir / "data" / "dev.jsonl").write_text(
+        FIXTURE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    fake = FakeAssessor()
+
+    assert (
+        main(["eval", "--set", "dev"], assessor_factory=fake_factory(fake), settings=SETTINGS) == 1
+    )
+    error = capsys.readouterr().err
+    assert "BIDS_JUDGE_DEPLOYMENT" in error
+    assert "--no-judge" in error
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize(
+    ("judge_deployment", "expected"),
+    [("test-deployment", "must differ"), ("unpriced-judge", "no price")],
+)
+def test_eval_refuses_invalid_judge_deployments(
+    workdir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    judge_deployment: str,
+    expected: str,
+) -> None:
+    monkeypatch.setenv("BIDS_JUDGE_DEPLOYMENT", judge_deployment)
+    (workdir / "data" / "dev.jsonl").write_text(
+        FIXTURE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    fake = FakeAssessor()
+    assert (
+        main(["eval", "--set", "dev"], assessor_factory=fake_factory(fake), settings=SETTINGS) == 1
+    )
+    assert expected in capsys.readouterr().err
+    assert fake.calls == []
+
+
+def test_eval_no_judge_skips_deployment_and_judge(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("BIDS_JUDGE_DEPLOYMENT", raising=False)
+    (workdir / "data" / "dev.jsonl").write_text(
+        FIXTURE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+
+    def no_judge(deployment: str) -> NoReturn:
+        raise AssertionError(f"unexpected judge {deployment}")
+
+    assert (
+        main(
+            ["eval", "--set", "dev", "--no-judge", "--repeats", "1"],
+            assessor_factory=fake_factory(FakeAssessor()),
+            settings=SETTINGS,
+            judge_factory=no_judge,
+        )
+        == 0
+    )
+    (run_dir,) = run_dirs(workdir)
+    assert not (run_dir / "judge.jsonl").exists()
 
 
 def run_dirs(workdir: Path) -> list[Path]:
@@ -181,7 +247,12 @@ def test_eval_runs_three_repeats_and_reports_the_fixture(
     fake = FakeAssessor(answers={"fixture-002": "bad output"})
 
     assert (
-        main(["eval", "--set", "dev"], assessor_factory=fake_factory(fake), settings=SETTINGS) == 0
+        main(
+            ["eval", "--no-judge", "--set", "dev"],
+            assessor_factory=fake_factory(fake),
+            settings=SETTINGS,
+        )
+        == 0
     )
 
     (run_dir,) = run_dirs(workdir)
@@ -245,7 +316,7 @@ def test_eval_caps_apply_across_repeats(
 
     assert (
         main(
-            ["eval", "--set", "dev", cap, value],
+            ["eval", "--no-judge", "--set", "dev", cap, value],
             assessor_factory=fake_factory(fake),
             settings=SETTINGS,
         )
@@ -271,7 +342,12 @@ def test_eval_rescore_reads_new_labels_without_assessor(
     dataset.write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
     fake = FakeAssessor()
     assert (
-        main(["eval", "--set", "dev"], assessor_factory=fake_factory(fake), settings=SETTINGS) == 0
+        main(
+            ["eval", "--no-judge", "--set", "dev"],
+            assessor_factory=fake_factory(fake),
+            settings=SETTINGS,
+        )
+        == 0
     )
     (run_dir,) = run_dirs(workdir)
     before = (run_dir / "report.md").read_text(encoding="utf-8")
@@ -298,7 +374,7 @@ def test_eval_rescore_uses_imported_labels(workdir: Path) -> None:
     dataset.write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
     assert (
         main(
-            ["eval", "--set", "dev", "--repeats", "1"],
+            ["eval", "--no-judge", "--set", "dev", "--repeats", "1"],
             assessor_factory=fake_factory(FakeAssessor()),
             settings=SETTINGS,
         )
@@ -330,7 +406,7 @@ def test_eval_weeks_set_reports_actual_cost_per_repeat(workdir: Path) -> None:
 
     assert (
         main(
-            ["eval", "--set", "weeks/2026-11-30"],
+            ["eval", "--no-judge", "--set", "weeks/2026-11-30"],
             assessor_factory=fake_factory(fake),
             settings=SETTINGS,
         )
@@ -362,7 +438,12 @@ def test_eval_rejects_invalid_set_paths(
 ) -> None:
     fake = FakeAssessor()
     assert (
-        main(["eval", "--set", name], assessor_factory=fake_factory(fake), settings=SETTINGS) == 1
+        main(
+            ["eval", "--no-judge", "--set", name],
+            assessor_factory=fake_factory(fake),
+            settings=SETTINGS,
+        )
+        == 1
     )
     assert "set must" in capsys.readouterr().err
     assert fake.calls == []
@@ -390,7 +471,7 @@ def test_holdout_requires_a_nonblank_final_reason_before_any_call(
     workdir: Path, capsys: pytest.CaptureFixture[str], reason: str | None
 ) -> None:
     fake = FakeAssessor()
-    args = ["eval", "--set", "holdout"]
+    args = ["eval", "--no-judge", "--set", "holdout"]
     if reason is not None:
         args += ["--final", reason]
 
@@ -407,7 +488,7 @@ def test_final_is_refused_for_other_sets_before_any_call(
     fake = FakeAssessor()
     assert (
         main(
-            ["eval", "--set", name, "--final", "final check"],
+            ["eval", "--no-judge", "--set", name, "--final", "final check"],
             assessor_factory=fake_factory(fake),
             settings=SETTINGS,
         )
@@ -434,7 +515,16 @@ def test_holdout_use_is_logged_before_calls_and_rescoring_does_not_log(
 
     assert (
         main(
-            ["eval", "--set", "holdout", "--final", "final check", "--runs-dir", str(runs)],
+            [
+                "eval",
+                "--no-judge",
+                "--set",
+                "holdout",
+                "--final",
+                "final check",
+                "--runs-dir",
+                str(runs),
+            ],
             assessor_factory=checked_factory,
             settings=SETTINGS,
         )
@@ -449,7 +539,7 @@ def test_holdout_use_is_logged_before_calls_and_rescoring_does_not_log(
 
     assert (
         main(
-            ["eval", "--set", "dev", "--runs-dir", str(runs), "--repeats", "1"],
+            ["eval", "--no-judge", "--set", "dev", "--runs-dir", str(runs), "--repeats", "1"],
             assessor_factory=fake_factory(FakeAssessor()),
             settings=SETTINGS,
         )
@@ -477,7 +567,7 @@ def test_holdout_failed_run_is_logged_before_assessment(
     monkeypatch.setattr("bids.evals.runner.run_assess", fail)
     assert (
         main(
-            ["eval", "--set", "holdout", "--final", "failure check"],
+            ["eval", "--no-judge", "--set", "holdout", "--final", "failure check"],
             assessor_factory=fake_factory(FakeAssessor()),
             settings=SETTINGS,
         )
@@ -491,7 +581,7 @@ def test_report_counts_no_log_and_a_capped_holdout_use(workdir: Path) -> None:
         (workdir / "data" / f"{name}.jsonl").write_text(FIXTURE.read_text(), encoding="utf-8")
     assert (
         main(
-            ["eval", "--set", "dev", "--repeats", "1"],
+            ["eval", "--no-judge", "--set", "dev", "--repeats", "1"],
             assessor_factory=fake_factory(FakeAssessor()),
             settings=SETTINGS,
         )
@@ -501,7 +591,7 @@ def test_report_counts_no_log_and_a_capped_holdout_use(workdir: Path) -> None:
     assert "Hold-out uses: 0" in (dev_dir / "report.md").read_text()
     assert (
         main(
-            ["eval", "--set", "holdout", "--final", "capped", "--max-notices", "0"],
+            ["eval", "--no-judge", "--set", "holdout", "--final", "capped", "--max-notices", "0"],
             assessor_factory=fake_factory(FakeAssessor()),
             settings=SETTINGS,
         )
@@ -513,7 +603,16 @@ def test_report_counts_no_log_and_a_capped_holdout_use(workdir: Path) -> None:
     assert "Hold-out uses: 1" in (run_dir / "report.md").read_text()
     assert (
         main(
-            ["eval", "--set", "holdout", "--final", "second\ncheck", "--max-notices", "0"],
+            [
+                "eval",
+                "--no-judge",
+                "--set",
+                "holdout",
+                "--final",
+                "second\ncheck",
+                "--max-notices",
+                "0",
+            ],
             assessor_factory=fake_factory(FakeAssessor()),
             settings=SETTINGS,
         )
@@ -534,7 +633,7 @@ def test_unwritable_holdout_log_stops_before_assessment(workdir: Path) -> None:
 
     assert (
         main(
-            ["eval", "--set", "holdout", "--final", "final check"],
+            ["eval", "--no-judge", "--set", "holdout", "--final", "final check"],
             assessor_factory=fake_factory(fake),
             settings=SETTINGS,
         )

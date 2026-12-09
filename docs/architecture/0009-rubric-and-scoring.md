@@ -58,7 +58,7 @@ Each eval runs the assessor 3 times (#31). Recall on Yes, Yes to wrong asks and 
 - The judge answers two questions about each notice, each pass or fail with a one-line reason:
   - **Grounded:** is every reason the assessor gives supported by the tender's text, with nothing invented?
   - **Matches:** do the assessor's reasons make the same point as the labeller's reason?
-- It runs on the first repeat only, and only on notices with a label reason (#31).
+- It runs on the first repeat only: Grounded on every assessed notice, labelled or not, and Matches only when a label reason exists. A judge that needs labels cannot help before labelling (#31).
 - Each question is reported as a pass rate with the number of notices it rests on, marked "uncalibrated" until judge calibration (#35) checks it against a person's own ratings.
 - Its prompt lives in `src/bids/evals/prompts/judge.md`, committed, and holds no bid content.
 - Its model is the Foundry deployment named in `BIDS_JUDGE_DEPLOYMENT`. It is never the same deployment as the assessor's, and every report names it. Which model it is gets decided in #45 from what the Foundry project offers, by an evaluation as the brief says for every model, and #45 names it in this record.
