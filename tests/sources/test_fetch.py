@@ -198,3 +198,259 @@ def test_real_client_reports_all_calls_to_the_fetch_log(workdir: Path) -> None:
     assert http.calls == len(calls) == entries[-1]["calls"] == 28
     assert all(call["status"] == 200 and call["wait_seconds"] == 0 for call in calls)
     assert load_records(workdir / "data/weeks/2026-03-23.jsonl") == []
+
+
+class NoticeClient(FindATenderClient):
+    def __init__(self, *, kind: str = "UK4", fail: bool = False) -> None:
+        super().__init__(NoHttp())
+        self.calls: list[str] = []
+        self.kind = kind
+        self.fail = fail
+
+    def fetch_notice(self, notice: str) -> dict[str, object]:
+        assert not Path("data/notices/000001-2026.jsonl").exists()
+        self.calls.append(notice)
+        self.report(CallReport(notice, 503 if self.fail else 200, 10.0))
+        if self.fail and len(self.calls) == 2:
+            raise FetchError("synthetic upstream failure")
+        number = int(notice[:6])
+        return {
+            "releases": [
+                release(number, "2026-03-25T12:00:00Z", self.kind, "Synthetic latest"),
+                release(number, "2026-03-24T12:00:00Z", "UK3", "Synthetic older"),
+            ]
+        }
+
+
+@pytest.mark.parametrize("kind", ["UK1", "UK2", "UK3", "UK4"])
+def test_fetches_two_notices_and_keeps_latest_release(
+    workdir: Path, capsys: pytest.CaptureFixture[str], kind: str
+) -> None:
+    client = NoticeClient(kind=kind)
+    previous_report = client.report
+    assert (
+        main(
+            [
+                "fetch",
+                "--notice",
+                "https://www.find-tender.service.gov.uk/Notice/000001-2026",
+                "000002-2026",
+            ],
+            fetch_client=client,
+        )
+        == 0
+    )
+    assert client.calls == ["000001-2026", "000002-2026"]
+    assert client.report is previous_report
+    for number in (1, 2):
+        path = workdir / f"data/notices/{number:06}-2026.jsonl"
+        (record,) = load_records(path)
+        assert record.id == f"synthetic-{number}"
+        assert record.title == "Synthetic latest" and record.notice_type == kind
+    entries = log_entries(workdir)
+    assert entries[0]["options"] == {"notice": ["000001-2026", "000002-2026"], "replace": False}
+    assert entries[-1]["calls"] == entries[-1]["written"] == 2
+    assert entries[-1]["releases_read"] == 4
+    expected_counts = {"UK3": 2}
+    expected_counts[kind] = expected_counts.get(kind, 0) + 2
+    assert entries[-1]["kept_by_type"] == expected_counts
+    assert entries[-1]["merged"] == 2
+    assert [entry["wait_seconds"] for entry in entries if entry["event"] == "call"] == [10, 10]
+    output = capsys.readouterr()
+    assert len(output.out.splitlines()) == 1
+    assert "Synthetic" not in output.out + output.err + json.dumps(entries)
+
+
+@pytest.mark.parametrize(
+    "notice",
+    [
+        "bad",
+        "../000001-2026",
+        "https://example.com/Notice/000001-2026",
+        "https://www.find-tender.service.gov.uk/Notice/000001-2026?token=secret",
+    ],
+)
+def test_bad_notice_refuses_all_inputs_before_any_call(
+    workdir: Path, capsys: pytest.CaptureFixture[str], notice: str
+) -> None:
+    client = NoticeClient()
+    assert main(["fetch", "--notice", "000001-2026", notice], fetch_client=client) == 1
+    assert not client.calls
+    output = capsys.readouterr()
+    assert len(output.err.splitlines()) == 1
+    assert notice not in output.err + json.dumps(log_entries(workdir))
+    assert not (workdir / "data/notices").exists()
+
+
+@pytest.mark.parametrize("kind", ["UK5", "UK6", "UK7", "UK10"])
+def test_non_opportunity_notice_is_refused_with_id_and_type(
+    workdir: Path, capsys: pytest.CaptureFixture[str], kind: str
+) -> None:
+    assert main(["fetch", "--notice", "000001-2026"], fetch_client=NoticeClient(kind=kind)) == 1
+    output = capsys.readouterr()
+    assert len(output.err.splitlines()) == 1
+    assert "000001-2026" in output.err and kind in output.err
+    assert "Synthetic" not in output.err
+    assert not (workdir / "data/notices").exists()
+
+
+def test_existing_notice_requires_replace_and_warns(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = workdir / "data/notices/000002-2026.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text("original\n", encoding="utf-8")
+    client = NoticeClient()
+    args = ["fetch", "--notice", "000001-2026", "000002-2026"]
+    assert main(args, fetch_client=client) == 1
+    assert not client.calls
+    assert path.read_text(encoding="utf-8") == "original\n"
+    output = capsys.readouterr()
+    assert "--replace" in output.err and len(output.err.splitlines()) == 1
+    assert main([*args, "--replace"], fetch_client=client) == 0
+    assert "earlier runs" in capsys.readouterr().out
+    assert load_records(path)[0].id == "synthetic-2"
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_failed_second_notice_writes_nothing(
+    workdir: Path, capsys: pytest.CaptureFixture[str], existing: bool
+) -> None:
+    path = workdir / "data/notices/000002-2026.jsonl"
+    if existing:
+        path.parent.mkdir(parents=True)
+        path.write_text("original\n", encoding="utf-8")
+    client = NoticeClient(fail=True)
+    assert (
+        main(["fetch", "--notice", "000001-2026", "000002-2026", "--replace"], fetch_client=client)
+        == 1
+    )
+    assert not (workdir / "data/notices/000001-2026.jsonl").exists()
+    assert path.read_text(encoding="utf-8") == "original\n" if existing else not path.exists()
+    assert log_entries(workdir)[-1]["event"] == "failed"
+    assert client.report is not None
+    assert len(capsys.readouterr().err.splitlines()) == 1
+
+
+class PackageHttp:
+    def __init__(self, packages: list[object]) -> None:
+        self.packages = iter(packages)
+
+    def get(self, url: str) -> Response:
+        return Response(200, {}, json.dumps(next(self.packages)).encode())
+
+
+@pytest.mark.parametrize("releases", [None, [], {}, [None], ["invalid"]])
+def test_malformed_second_package_writes_no_notice(workdir: Path, releases: object) -> None:
+    client = FindATenderClient(
+        PackageHttp(
+            [
+                {"releases": [release(1, "2026-03-23T12:00:00Z", "UK4", "Synthetic")]},
+                {"releases": releases},
+            ]
+        ),
+        pace_seconds=0,
+    )
+    assert main(["fetch", "--notice", "000001-2026", "000002-2026"], fetch_client=client) == 1
+    assert not (workdir / "data/notices").exists()
+
+
+@pytest.mark.parametrize("section", ["planning", "awards", "contracts"])
+def test_award_without_tender_title_is_refused_by_its_matching_document(
+    workdir: Path, capsys: pytest.CaptureFixture[str], section: str
+) -> None:
+    notice: dict[str, object] = {
+        "id": "000001-2026",
+        "ocid": "synthetic-1",
+        "date": "2026-03-23T12:00:00Z",
+        "tender": {"documents": [{"id": "000001-2026"}]},
+    }
+    container = {"documents": [{"id": "000001-2026", "noticeType": "UK6"}]}
+    notice[section] = container if section == "planning" else [container]
+    client = FindATenderClient(PackageHttp([{"releases": [notice]}]))
+    assert main(["fetch", "--notice", "000001-2026"], fetch_client=client) == 1
+    assert "notice 000001-2026 has type UK6" in capsys.readouterr().err
+    assert not (workdir / "data/notices").exists()
+
+
+def test_latest_notice_uses_document_publish_instant_and_offsets(workdir: Path) -> None:
+    older = release(1, "2026-03-23T12:00:00Z", "UK3", "Synthetic older")
+    latest = release(2, "2026-03-23T13:01:00+01:00", "UK4", "Synthetic latest")
+    latest["date"] = "2026-03-23T11:00:00Z"
+    client = FindATenderClient(PackageHttp([{"releases": [latest, older]}]))
+    assert main(["fetch", "--notice", "000001-2026"], fetch_client=client) == 0
+    assert load_records(workdir / "data/notices/000001-2026.jsonl")[0].id == "synthetic-2"
+
+
+def test_repeated_notice_link_and_id_write_one_file(workdir: Path) -> None:
+    client = NoticeClient()
+    assert (
+        main(
+            [
+                "fetch",
+                "--notice",
+                "000001-2026",
+                "https://www.find-tender.service.gov.uk/Notice/000001-2026",
+            ],
+            fetch_client=client,
+        )
+        == 0
+    )
+    assert client.calls == ["000001-2026"]
+    assert log_entries(workdir)[-1]["written"] == 1
+
+
+def test_notice_pace_and_retry_waits_are_logged_by_the_real_client(workdir: Path) -> None:
+    now = 0.0
+    waits: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        nonlocal now
+        waits.append(seconds)
+        now += seconds
+
+    class Http:
+        def __init__(self) -> None:
+            self.statuses = iter([429, 503, 200, 200])
+
+        def get(self, url: str) -> Response:
+            status = next(self.statuses)
+            number = int(url.rsplit("/", 1)[-1][:6])
+            package = {"releases": [release(number, "2026-03-23T12:00:00Z", "UK4", "Synthetic")]}
+            return Response(
+                status,
+                {"Retry-After": "17"} if status == 429 else {},
+                json.dumps(package).encode(),
+            )
+
+    client = FindATenderClient(Http(), clock=lambda: now, sleep=sleep)
+    assert main(["fetch", "--notice", "000001-2026", "000002-2026"], fetch_client=client) == 0
+    calls = [entry for entry in log_entries(workdir) if entry["event"] == "call"]
+    assert waits == [17, 10, 10]
+    assert [entry["status"] for entry in calls] == [429, 503, 200, 200]
+    assert [entry["wait_seconds"] for entry in calls] == [0, 17, 10, 10]
+    assert log_entries(workdir)[-1]["calls"] == 4
+
+
+def test_procurement_id_can_fetch_a_notice(workdir: Path) -> None:
+    client = FindATenderClient(
+        PackageHttp([{"releases": [release(1, "2026-03-23T12:00:00Z", "UK4", "Synthetic")]}])
+    )
+    assert main(["fetch", "--notice", "ocds-h6vhtk-abcdef"], fetch_client=client) == 0
+    assert load_records(workdir / "data/notices/ocds-h6vhtk-abcdef.jsonl")[0].id == "synthetic-1"
+
+
+def test_retry_exhaustion_on_second_notice_writes_nothing(workdir: Path) -> None:
+    waits: list[float] = []
+
+    class Http:
+        def get(self, url: str) -> Response:
+            status = 200 if url.endswith("/000001-2026") else 503
+            package = {"releases": [release(1, "2026-03-23T12:00:00Z", "UK4", "Synthetic")]}
+            return Response(status, {}, json.dumps(package).encode())
+
+    client = FindATenderClient(Http(), pace_seconds=0, sleep=waits.append)
+    assert main(["fetch", "--notice", "000001-2026", "000002-2026"], fetch_client=client) == 1
+    assert waits == [10, 20, 40]
+    assert log_entries(workdir)[-1]["calls"] == 5
+    assert not (workdir / "data/notices").exists()

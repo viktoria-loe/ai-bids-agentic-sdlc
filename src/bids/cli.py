@@ -14,18 +14,28 @@ from datetime import date
 from pathlib import Path
 
 from bids.assess.assessor import Assessor
-from bids.assess.config import Caps, ConfigError, Settings, load_settings
+from bids.assess.config import (
+    Caps,
+    ConfigError,
+    Settings,
+    judge_deployment_from_environment,
+    load_settings,
+)
 from bids.assess.foundry import FoundryAssessor, deployment_from_environment
 from bids.assess.run import RunResult, new_run_id, run_assess
 from bids.dataset.labels import import_labels
 from bids.dataset.load import DatasetError, load_records
+from bids.dataset.split import split_sets
 from bids.evals.compare import compare_runs
+from bids.evals.judge import FoundryJudge, Judge
 from bids.evals.runner import rescore, run_eval
-from bids.sources.fetch import fetch_week
+from bids.runs import report as report_runs
+from bids.sources.fetch import fetch_notices, fetch_week
 from bids.sources.find_a_tender import FindATenderClient
 from bids.sources.http import UrllibHttpClient
 
 AssessorFactory = Callable[[str], Assessor]
+JudgeFactory = Callable[[str], Judge]
 
 
 def main(
@@ -34,14 +44,23 @@ def main(
     assessor_factory: AssessorFactory | None = None,
     settings: Settings | None = None,
     fetch_client: FindATenderClient | None = None,
+    judge_factory: JudgeFactory | None = None,
 ) -> int:
     """Run `bids`; returns the exit code. Tests pass a fake assessor and settings."""
     args = _parser().parse_args(argv)
     try:
         if args.command == "label":
             return _label(args)
+        if args.command == "set":
+            split_sets(Path("data"), seed=(settings or load_settings()).split_seed)
+            return 0
+        if args.command == "runs":
+            since = date.fromisoformat(args.since) if args.since else None
+            return report_runs(
+                Path(args.runs_dir), since=since, command=args.run_command, json_output=args.json
+            )
         if args.command == "eval":
-            return _eval(args, assessor_factory, settings or load_settings())
+            return _eval(args, assessor_factory, settings or load_settings(), judge_factory)
         if args.command == "fetch":
             fetch_settings = (settings or load_settings()).fetch
             client = fetch_client or FindATenderClient(
@@ -52,6 +71,10 @@ def main(
                 retry_wait_seconds=fetch_settings.retry_wait_seconds,
                 rate_limit_wait_seconds=fetch_settings.rate_limit_wait_seconds,
             )
+            if args.notice is not None:
+                return fetch_notices(
+                    args.notice, client, replace=args.replace, run_id=new_run_id(), commit=_commit()
+                )
             return fetch_week(
                 args.week, client, replace=args.replace, run_id=new_run_id(), commit=_commit()
             )
@@ -81,7 +104,10 @@ def _label(args: argparse.Namespace) -> int:
 
 
 def _eval(
-    args: argparse.Namespace, assessor_factory: AssessorFactory | None, settings: Settings
+    args: argparse.Namespace,
+    assessor_factory: AssessorFactory | None,
+    settings: Settings,
+    judge_factory: JudgeFactory | None,
 ) -> int:
     if args.final is not None and args.set != "holdout":
         raise ConfigError("--final is only for the hold-out set")
@@ -106,6 +132,13 @@ def _eval(
     profile = profile_path.read_text(encoding="utf-8")
     deployment = deployment_from_environment()
     price = settings.price_for(deployment)
+    judge_deployment = None
+    judge_price = None
+    if not args.no_judge:
+        judge_deployment = judge_deployment_from_environment()
+        if judge_deployment == deployment:
+            raise ConfigError("judge deployment must differ from the assessor deployment")
+        judge_price = settings.price_for(judge_deployment)
     caps = Caps(
         max_notices=args.max_notices if args.max_notices is not None else settings.caps.max_notices,
         max_cost_gbp=args.max_cost if args.max_cost is not None else settings.caps.max_cost_gbp,
@@ -127,6 +160,11 @@ def _eval(
             deployment=deployment,
             commit=_commit(),
             final_reason=args.final,
+            judge=(judge_factory or FoundryJudge.from_environment)(judge_deployment)
+            if judge_deployment
+            else None,
+            judge_price=judge_price,
+            judge_deployment=judge_deployment,
         )
     except Exception as error:
         print(
@@ -234,9 +272,19 @@ def _commit() -> str:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="bids", description="Scan tender notices.")
     commands = parser.add_subparsers(dest="command", required=True)
-    fetch = commands.add_parser("fetch", help="Fetch a finished week of notices.")
-    fetch.add_argument("--week", required=True, help="Monday of the finished UK week (YYYY-MM-DD)")
-    fetch.add_argument("--replace", action="store_true", help="replace an existing week file")
+    dataset = commands.add_parser("set", help="Manage datasets.")
+    set_commands = dataset.add_subparsers(dest="set_command", required=True)
+    set_commands.add_parser("split", help="Split golden and traps into dev and hold-out.")
+    runs = commands.add_parser("runs", help="Summarise run counts and costs.")
+    runs.add_argument("--since", help="include runs from this UTC date (YYYY-MM-DD)")
+    runs.add_argument("--command", dest="run_command", choices=("fetch", "assess", "eval"))
+    runs.add_argument("--json", action="store_true", help="output JSON lines")
+    runs.add_argument("--runs-dir", default="runs", help="where run folders are")
+    fetch = commands.add_parser("fetch", help="Fetch a finished week or individual notices.")
+    source = fetch.add_mutually_exclusive_group(required=True)
+    source.add_argument("--week", help="Monday of the finished UK week (YYYY-MM-DD)")
+    source.add_argument("--notice", nargs="+", help="Find a Tender notice links or ids")
+    fetch.add_argument("--replace", action="store_true", help="replace existing dataset files")
     assess = commands.add_parser("assess", help="Assess a JSONL file of notices.")
     assess.add_argument("file", help="a JSONL set, such as data/weeks/2026-11-30.jsonl")
     assess.add_argument("--max-notices", type=int, help="notices sent to the model (cap)")
@@ -252,6 +300,7 @@ def _parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--final", help="reason for a final hold-out evaluation")
     evaluate.add_argument("--max-notices", type=int, help="notices sent to the model (cap)")
     evaluate.add_argument("--max-cost", type=float, help="model spend in pounds (cap)")
+    evaluate.add_argument("--no-judge", action="store_true", help="skip the LLM judge")
     evaluate.add_argument("--profile", default="data/profile.md", help="the team profile")
     evaluate.add_argument("--runs-dir", default="runs", help="where run folders go")
     label = commands.add_parser("label", help="Import labels into a set.")
