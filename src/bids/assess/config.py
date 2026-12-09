@@ -1,6 +1,7 @@
 """Caps, prices and the rule filter's settings, from the one config file (#30)."""
 
 import math
+import os
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -11,6 +12,13 @@ from typing import cast
 
 class ConfigError(ValueError):
     """A setting that is missing or wrong, named in the message."""
+
+
+def judge_deployment_from_environment() -> str:
+    deployment = os.environ.get("BIDS_JUDGE_DEPLOYMENT", "").strip()
+    if not deployment:
+        raise ConfigError("set BIDS_JUDGE_DEPLOYMENT or pass --no-judge")
+    return deployment
 
 
 @dataclass(frozen=True, slots=True)
