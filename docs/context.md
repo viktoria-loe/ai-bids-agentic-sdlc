@@ -55,10 +55,57 @@ The week of 23 Nov 2026 (Monday to Sunday, UK time), run through `bids fetch --w
 - **Cost is far under target.** About £0.08 for the week against the £5 target (record 0009), so three repeats, the LLM judge and reading documents all fit.
 - **Early notices are a third of the week.** UK1 to UK3 were 263 of the 666 opportunity notices, and half of what the rule filter kept (50 of 82). Reading the notice type from planning documents (#93) is what brings them in.
 - **The older-regulation releases are many.** 310 releases had no notice type, which here means notices under the older regulations, dropped by design (record 0010). Whether some are opportunities the team would want is for the coverage check (#76).
-- **The assessor hedges.** Maybe was 45 of the 82 it assessed, more than Yes and No together. Labelling (#90) will show whether those are worth a look or noise.
+- **The assessor hedges.** Maybe was 45 of the 82 it assessed, more than Yes and No together. The first labelled round (below) found it hedged on notices the builder would go for.
 - **Against the brief's sample week** (597 opportunity notices, 106 kept by the rules, 17 worth a look, 5 strong): this week kept 666 opportunity notices, 575 after merging repeats, and the rule filter kept 82. The sample was a different window (releases updated 24 to 30 Nov), counted by a one-off script before repeats were merged, so the gap is no sign of a fault. The assessor's 9 Yes and 45 Maybe are not yet comparable with the sample's 17 and 5, which were a first reading during scoping, not labels.
 
 Source: the builder's run of `bids fetch` and `bids assess` at commit `6617f98`, 8 Dec 2026 (#75).
+
+## The first scan-and-label round
+
+The weeks of 23 Nov and 30 Nov 2026, run through the routine in [scan-and-label.md](scan-and-label.md) (#90). Counts only (record 0003).
+
+The week of 30 Nov, with `bids fetch --week 2026-11-30` and `bids assess` (`gpt-5.4-mini`):
+
+| Step | Count |
+| --- | --- |
+| Releases read | 2,532, in 46 calls over 451 seconds |
+| Opportunity notices kept | 781: UK1 45, UK2 230, UK3 32, UK4 474 |
+| Dropped | 1,751: UK7 867, UK6 345, UK5 98, UK12 38, UK10 25, UK15 22, UK11 10, UK14 4, UK9 1, and 341 with no notice type |
+| Merged as repeats | 101 |
+| Written to the week file | 680 |
+| Kept by the rule filter | 112 |
+| Assessed | 112, no errors: Yes 12, Maybe 53, No 47 |
+| Model cost | £0.1136 (107,322 tokens in, 12,198 out) |
+
+Labels, by the builder only. The round stopped part-way, by the builder's decision: not every row was labelled.
+
+| | Week of 23 Nov | Week of 30 Nov |
+| --- | --- | --- |
+| Rows to label (Yes, Maybe, sample) | 64 (9, 45, 10) | 75 (12, 53, 10) |
+| Labelled | 22 | 19 |
+| Sample rows labelled | 0 of 10 | 0 of 10 |
+
+- **The scanned set** holds 39 notices (2 were in both weeks): Yes 23, Maybe 11, No 3, Fit but not bid 2. All are labelled by the builder; 25 have a reason; none are in group `wrong-ask`. The team lead's step has not run.
+- **`Missing` terms,** over 11 reasons (9 of the 11 Maybes): tech stack 11, scope 7, value 4, duration 2, security clearance 2, team size 1. The tech stack is what notices most often leave out.
+- **The brief's sample week:** its shortlisted notices were not checked against these weeks.
+
+`bids eval --set scanned --no-judge` (3 repeats, `gpt-5.4-mini`, commit `a68a986`; the judge waits for #101):
+
+| Measure | Profile before | Profile after | Target | Notices |
+| --- | --- | --- | --- | --- |
+| Recall on Yes | 38.7% | 62.7% | ≥ 90% | 25 |
+| Surfaced (Yes or Maybe) | 93.3% | 94.7% | | 25 |
+| Yes to wrong asks | no labelled notices | no labelled notices | ≤ 20% | 0 |
+| Agreement | 47.9% | 59.8% | ≥ 80% | 39 |
+| Stability | 69.2% | 71.8% | ≥ 90% | 39 |
+| Cost per week | £0.1117 | £0.1442 | < £5 | |
+| Run cost | £0.1233 (116,631 tokens in, 13,207 out) | £0.1592 (172,089 in, 13,458 out) | | |
+
+- **The assessor reached the builder's Yes notices but hedged on them.** Before the profile change, 93% of them came through as Yes or Maybe, but only 39% as Yes. Most disagreements were the builder's Yes against the assessor's Maybe, on early notices and on business systems the notice did not tie to a product.
+- **The team profile gained rules for those kinds of notice,** and agreement rose 12 points. The change and its comparison are on #90. The rules were drawn from the same 39 notices, so the gain is optimistic.
+- **How firm this is:** every labelled notice was one the assessor had already flagged Yes or Maybe, and no sample rows are labelled, so nothing here measures what the assessor wrongly turns down. One notice is 2.6 points of agreement.
+
+Source: the builder's runs of `bids fetch`, `bids assess`, `bids label import` and `bids eval`, 8 and 9 Dec 2026 (#90).
 
 ## Buyer portals and documents
 
