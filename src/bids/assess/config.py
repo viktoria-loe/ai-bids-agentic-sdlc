@@ -51,6 +51,11 @@ def _default_fetch() -> FetchSettings:
     return _fetch(_table(tomllib.loads(text), "fetch"))
 
 
+def _default_split_seed() -> int:
+    text = files("bids.assess").joinpath("defaults.toml").read_text(encoding="utf-8")
+    return _int(_table(tomllib.loads(text), "split"), "seed")
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     caps: Caps
@@ -58,6 +63,7 @@ class Settings:
     prices: Mapping[str, Price] = field(default_factory=dict[str, Price])
     sample_turned_down: int = 10
     fetch: FetchSettings = field(default_factory=_default_fetch)
+    split_seed: int = field(default_factory=_default_split_seed)
 
     def price_for(self, deployment: str) -> Price:
         try:
@@ -91,6 +97,9 @@ def load_settings(path: Path | None = None) -> Settings:
     return Settings(
         caps=caps,
         fetch=fetch,
+        split_seed=_int(_table(data, "split"), "seed")
+        if "split" in data
+        else _default_split_seed(),
         rule_filter=RuleFilterSettings(
             cpv_prefixes=_texts(rules, "cpv_prefixes"),
             team_words=_texts(rules, "team_words"),

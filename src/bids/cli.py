@@ -19,6 +19,7 @@ from bids.assess.foundry import FoundryAssessor, deployment_from_environment
 from bids.assess.run import RunResult, new_run_id, run_assess
 from bids.dataset.labels import import_labels
 from bids.dataset.load import DatasetError, load_records
+from bids.dataset.split import split_sets
 from bids.evals.compare import compare_runs
 from bids.evals.runner import rescore, run_eval
 from bids.sources.fetch import fetch_week
@@ -40,6 +41,9 @@ def main(
     try:
         if args.command == "label":
             return _label(args)
+        if args.command == "set":
+            split_sets(Path("data"), seed=(settings or load_settings()).split_seed)
+            return 0
         if args.command == "eval":
             return _eval(args, assessor_factory, settings or load_settings())
         if args.command == "fetch":
@@ -234,6 +238,9 @@ def _commit() -> str:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="bids", description="Scan tender notices.")
     commands = parser.add_subparsers(dest="command", required=True)
+    dataset = commands.add_parser("set", help="Manage datasets.")
+    set_commands = dataset.add_subparsers(dest="set_command", required=True)
+    set_commands.add_parser("split", help="Split golden and traps into dev and hold-out.")
     fetch = commands.add_parser("fetch", help="Fetch a finished week of notices.")
     fetch.add_argument("--week", required=True, help="Monday of the finished UK week (YYYY-MM-DD)")
     fetch.add_argument("--replace", action="store_true", help="replace an existing week file")
