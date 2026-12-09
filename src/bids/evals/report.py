@@ -73,6 +73,37 @@ def write_report(run_dir: Path, records: list[TenderRecord], metadata: dict[str,
             "",
         ]
     )
+    if metadata.get("judge_deployment"):
+        lines.extend(
+            [
+                f"Assessor cost: £{float(cast(float, metadata['assessor_cost_gbp'])):.4f}; "
+                f"judge cost: £{float(cast(float, metadata['judge_cost_gbp'])):.4f}.",
+                f"Judge deployment: {metadata['judge_deployment']}",
+                "",
+                "## LLM judge",
+                "",
+            ]
+        )
+        judge_file = run_dir / "judge.jsonl"
+        answers: list[dict[str, object]] = (
+            [json.loads(line) for line in judge_file.read_text(encoding="utf-8").splitlines()]
+            if judge_file.exists()
+            else []
+        )
+        for question in ("grounded", "matches"):
+            results = [
+                cast(dict[str, object], answer[question])
+                for answer in answers
+                if isinstance(answer.get(question), dict)
+            ]
+            count = len(results)
+            rate = (
+                f"{sum(result['pass'] is True for result in results) / count:.1%}"
+                if count
+                else "no notices"
+            )
+            lines.append(f"- {question.title()}: {rate} ({count} notices; uncalibrated)")
+        lines.append("")
     if not finished:
         lines.extend(["Not scored: no repeat finished.", "Stability: not measured."])
     else:
