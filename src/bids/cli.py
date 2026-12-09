@@ -21,7 +21,7 @@ from bids.dataset.labels import import_labels
 from bids.dataset.load import DatasetError, load_records
 from bids.evals.compare import compare_runs
 from bids.evals.runner import rescore, run_eval
-from bids.sources.fetch import fetch_week
+from bids.sources.fetch import fetch_notices, fetch_week
 from bids.sources.find_a_tender import FindATenderClient
 from bids.sources.http import UrllibHttpClient
 
@@ -52,6 +52,10 @@ def main(
                 retry_wait_seconds=fetch_settings.retry_wait_seconds,
                 rate_limit_wait_seconds=fetch_settings.rate_limit_wait_seconds,
             )
+            if args.notice is not None:
+                return fetch_notices(
+                    args.notice, client, replace=args.replace, run_id=new_run_id(), commit=_commit()
+                )
             return fetch_week(
                 args.week, client, replace=args.replace, run_id=new_run_id(), commit=_commit()
             )
@@ -234,9 +238,11 @@ def _commit() -> str:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="bids", description="Scan tender notices.")
     commands = parser.add_subparsers(dest="command", required=True)
-    fetch = commands.add_parser("fetch", help="Fetch a finished week of notices.")
-    fetch.add_argument("--week", required=True, help="Monday of the finished UK week (YYYY-MM-DD)")
-    fetch.add_argument("--replace", action="store_true", help="replace an existing week file")
+    fetch = commands.add_parser("fetch", help="Fetch a finished week or individual notices.")
+    source = fetch.add_mutually_exclusive_group(required=True)
+    source.add_argument("--week", help="Monday of the finished UK week (YYYY-MM-DD)")
+    source.add_argument("--notice", nargs="+", help="Find a Tender notice links or ids")
+    fetch.add_argument("--replace", action="store_true", help="replace existing dataset files")
     assess = commands.add_parser("assess", help="Assess a JSONL file of notices.")
     assess.add_argument("file", help="a JSONL set, such as data/weeks/2026-11-30.jsonl")
     assess.add_argument("--max-notices", type=int, help="notices sent to the model (cap)")
