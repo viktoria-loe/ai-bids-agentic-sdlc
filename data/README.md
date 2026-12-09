@@ -30,7 +30,8 @@ For dev and holdout it compares complete records with today's golden, traps and
 the assignments in `split.jsonl`, including the scanned/hold-out safeguard.
 Missing assignments or stale outputs require `uv run bids set split`; checking
 never changes files. Missing golden and traps count as empty in the default
-check, as in the split; an explicitly named set and both split outputs must exist.
+check, as in the split. An explicitly named set must exist; the default check
+requires both split outputs to exist.
 It prints counts by label and group (including unlabelled and no group), and
 reports failures with ids, never notice text. Any failure exits non-zero.
 
