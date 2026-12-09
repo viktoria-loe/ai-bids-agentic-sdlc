@@ -18,6 +18,8 @@ Each set is a JSONL file: one tender record per line, with the fields of `Tender
 
 The golden and traps sets are split into dev and hold-out with one fixed seed (record 0003); #33 adds the command that does it.
 
+Run `uv run bids runs` to see run counts and costs, with totals by command and ISO week.
+
 To add labels from a scan, fill in the label fields in its `to-label.csv`, including the
 turned-down rows marked `sample=yes`, then run
 `uv run bids label import runs/<run-id>/to-label.csv --from <source-notices.jsonl> --set scanned`.

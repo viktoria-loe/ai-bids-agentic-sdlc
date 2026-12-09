@@ -21,6 +21,7 @@ from bids.dataset.labels import import_labels
 from bids.dataset.load import DatasetError, load_records
 from bids.evals.compare import compare_runs
 from bids.evals.runner import rescore, run_eval
+from bids.runs import report as report_runs
 from bids.sources.fetch import fetch_week
 from bids.sources.find_a_tender import FindATenderClient
 from bids.sources.http import UrllibHttpClient
@@ -40,6 +41,11 @@ def main(
     try:
         if args.command == "label":
             return _label(args)
+        if args.command == "runs":
+            since = date.fromisoformat(args.since) if args.since else None
+            return report_runs(
+                Path(args.runs_dir), since=since, command=args.run_command, json_output=args.json
+            )
         if args.command == "eval":
             return _eval(args, assessor_factory, settings or load_settings())
         if args.command == "fetch":
@@ -234,6 +240,11 @@ def _commit() -> str:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="bids", description="Scan tender notices.")
     commands = parser.add_subparsers(dest="command", required=True)
+    runs = commands.add_parser("runs", help="Summarise run counts and costs.")
+    runs.add_argument("--since", help="include runs from this UTC date (YYYY-MM-DD)")
+    runs.add_argument("--command", dest="run_command", choices=("fetch", "assess", "eval"))
+    runs.add_argument("--json", action="store_true", help="output JSON lines")
+    runs.add_argument("--runs-dir", default="runs", help="where run folders are")
     fetch = commands.add_parser("fetch", help="Fetch a finished week of notices.")
     fetch.add_argument("--week", required=True, help="Monday of the finished UK week (YYYY-MM-DD)")
     fetch.add_argument("--replace", action="store_true", help="replace an existing week file")
