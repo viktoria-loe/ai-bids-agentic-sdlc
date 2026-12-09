@@ -123,6 +123,51 @@ def test_fetch_rejects_a_non_monday_before_contacting_the_client(
     assert "Monday" in output.err
 
 
+def test_fetch_selectors_are_required_and_mutually_exclusive() -> None:
+    for args in (
+        ["fetch"],
+        ["fetch", "--notice"],
+        ["fetch", "--week", "2026-03-23", "--notice", "000001-2026"],
+    ):
+        with pytest.raises(SystemExit) as error:
+            main(args)
+        assert error.value.code == 2
+
+
+def test_assess_accepts_a_fetched_notice(workdir: Path) -> None:
+    from bids.sources.find_a_tender import FindATenderClient
+    from bids.sources.http import Response
+
+    class Http:
+        def get(self, url: str) -> Response:
+            package = {
+                "releases": [
+                    {
+                        "id": "000001-2026",
+                        "ocid": "synthetic-1",
+                        "date": "2026-03-23T12:00:00Z",
+                        "tender": {
+                            "title": "Synthetic AI opportunity",
+                            "documents": [{"id": "000001-2026", "noticeType": "UK4"}],
+                        },
+                    }
+                ]
+            }
+            return Response(200, {}, json.dumps(package).encode())
+
+    assert main(["fetch", "--notice", "000001-2026"], fetch_client=FindATenderClient(Http())) == 0
+    fake = FakeAssessor()
+    assert (
+        main(
+            ["assess", str(workdir / "data/notices/000001-2026.jsonl")],
+            assessor_factory=fake_factory(fake),
+            settings=SETTINGS,
+        )
+        == 0
+    )
+    assert len(fake.calls) == 1
+
+
 def test_bids_assess_runs_the_fixture_end_to_end(
     workdir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

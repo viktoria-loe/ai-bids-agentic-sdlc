@@ -12,6 +12,7 @@ Each set is a JSONL file: one tender record per line, with the fields of `Tender
 | `dev.jsonl` | Dev | The dev share of the golden and traps sets, written by the split (#33). Changes are compared on it. |
 | `holdout.jsonl` | Hold-out | The rest of the golden and traps sets, kept back. Run only with `bids eval --set holdout --final "<why>"`, which is logged ([record 0004](../docs/architecture/0004-tests.md)). |
 | `weeks/<week-start>.jsonl` | Weeks | One file per week of Find a Tender opportunity notices, named by the week's Monday (`2026-11-30.jsonl`). Mostly unlabelled; not split. |
+| `notices/<id>.jsonl` | Notices | One record for the latest release of a Find a Tender opportunity notice (UK1 to UK4), named by the requested notice id; the record's `id` is its procurement id (`ocid`). Not split. |
 | `docs.jsonl` | Docs | Notices with public document packs; each record's `document_paths` point into `docs/<id>/`. Not split. |
 | `docs/<id>/` | Docs | One notice's public documents. |
 | `profile.md` | Team profile | What the team delivers, which the assessor judges against. |
@@ -27,3 +28,8 @@ The source is the JSONL file assessed in that run. The team lead's confirmed row
 to golden or traps, as appropriate; import those rows into the relevant set.
 
 Tests never read this folder. They use the made-up notices in `tests/fixtures/` ([record 0004](../docs/architecture/0004-tests.md)).
+
+Fetch individual notices with `uv run bids fetch --notice <link-or-id> [<link-or-id> ...]`,
+then run `uv run bids assess data/notices/<id>.jsonl` as on any set.
+All notices are fetched before any file is written. Existing files require `--replace`,
+which warns that earlier runs may no longer rescore or compare.
