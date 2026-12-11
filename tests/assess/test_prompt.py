@@ -18,3 +18,24 @@ def test_prompt_requests_categories_facts_and_missing_information_for_maybe() ->
     assert "Maybe" in system
     assert "Synthetic profile." in system
     assert "Synthetic notice" in user
+
+
+def _system() -> str:
+    record = TenderRecord(id="a", source="fixture", title="Synthetic notice")
+    return " ".join(build_prompt("Synthetic profile.", record)[0].split())
+
+
+def test_prompt_judges_the_work_asked_for_not_the_subject() -> None:
+    system = _system()
+    assert "the work the buyer asks a supplier to deliver" in system
+    assert "not the subject of the notice" in system
+
+
+def test_prompt_holds_a_no_rule_and_forbids_assumed_details() -> None:
+    system = _system()
+    assert "Where the profile says a kind of notice is a No, answer No" in system
+    assert "Do not assume a detail the notice does not state" in system
+
+
+def test_prompt_counts_a_missing_detail_only_when_the_profile_says_it_matters() -> None:
+    assert "only when the profile says that detail matters" in _system()
