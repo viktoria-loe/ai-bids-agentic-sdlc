@@ -1,0 +1,165 @@
+Issue #84 / PR #110: bids set check
+Verified code commit: fe7533521806e8662f18f8295b55b381c23ef865
+
+RESULT: SYNTHETIC DATA ONLY
+
+Executed from a TemporaryDirectory, using the installed CLI's python -m bids
+entry point inside uv run python. The transcript below displays the equivalent
+uv run bids commands. No real data, model, credentials or network calls were used.
+
+Setup: golden has two Yes / bid-on records, one Maybe with no group, and one
+Fit but not bid / no-bid record. Traps has one No / wrong-ask record. Every
+record has a synthetic reason. Run the split before checking.
+
+$ uv run bids set split
+Fit but not bid / no-bid: dev 1, holdout 0, new 1
+Maybe / (no group): dev 1, holdout 0, new 1
+No / wrong-ask: dev 0, holdout 1, new 1
+Yes / bid-on: dev 1, holdout 1, new 2
+exit: 0
+
+GOOD SYNTHETIC SETS
+$ uv run bids set check
+golden: 4 records
+  label Yes: 2
+  label Maybe: 1
+  label No: 0
+  label Fit but not bid: 1
+  label (unlabelled): 0
+  group bid-on: 2
+  group no-bid: 1
+  group wrong-ask: 0
+  group (no group): 1
+traps: 1 records
+  label Yes: 0
+  label Maybe: 0
+  label No: 1
+  label Fit but not bid: 0
+  label (unlabelled): 0
+  group bid-on: 0
+  group no-bid: 0
+  group wrong-ask: 1
+  group (no group): 0
+dev: 3 records
+  label Yes: 1
+  label Maybe: 1
+  label No: 0
+  label Fit but not bid: 1
+  label (unlabelled): 0
+  group bid-on: 1
+  group no-bid: 1
+  group wrong-ask: 0
+  group (no group): 1
+holdout: 2 records
+  label Yes: 1
+  label Maybe: 0
+  label No: 1
+  label Fit but not bid: 0
+  label (unlabelled): 0
+  group bid-on: 1
+  group no-bid: 0
+  group wrong-ask: 1
+  group (no group): 0
+exit: 0
+
+Broken setup: append two rows with id duplicate to golden; copy trap into golden;
+add missing-label, missing-reason and one contradiction for each group; append
+a Yes / bid-on trap; append parts-overlap to both output sets. Do not re-split.
+
+BROKEN SYNTHETIC SETS: EVERY LABEL/OVERLAP/FRESHNESS RULE
+$ uv run bids set check
+golden: 12 records
+  label Yes: 7
+  label Maybe: 1
+  label No: 2
+  label Fit but not bid: 1
+  label (unlabelled): 1
+  group bid-on: 6
+  group no-bid: 2
+  group wrong-ask: 2
+  group (no group): 2
+traps: 2 records
+  label Yes: 1
+  label Maybe: 0
+  label No: 1
+  label Fit but not bid: 0
+  label (unlabelled): 0
+  group bid-on: 1
+  group no-bid: 0
+  group wrong-ask: 1
+  group (no group): 0
+dev: 4 records
+  label Yes: 2
+  label Maybe: 1
+  label No: 0
+  label Fit but not bid: 1
+  label (unlabelled): 0
+  group bid-on: 2
+  group no-bid: 1
+  group wrong-ask: 0
+  group (no group): 1
+holdout: 3 records
+  label Yes: 2
+  label Maybe: 0
+  label No: 1
+  label Fit but not bid: 0
+  label (unlabelled): 0
+  group bid-on: 2
+  group no-bid: 0
+  group wrong-ask: 1
+  group (no group): 0
+bids set: golden: duplicate ids: 'duplicate'; golden: missing label for id 'missing-label'; golden: missing label reason for id 'missing-reason'; golden: id 'bad-bid-on' group bid-on requires label Yes; golden: id 'bad-no-bid' group no-bid requires label No or Fit but not bid; golden: id 'bad-wrong-ask' group wrong-ask requires label No; traps: id 'bad-trap' must have label No and group wrong-ask; ids in both golden and traps: 'trap'; ids in both dev and holdout: 'parts-overlap'; dev: out of date ids: 'bad-bid-on', 'bad-no-bid', 'bad-trap', 'bad-wrong-ask', 'duplicate', 'missing-label', 'missing-reason', 'parts-overlap'; run bids set split; holdout: out of date ids: 'bad-bid-on', 'bad-no-bid', 'bad-trap', 'bad-wrong-ask', 'duplicate', 'missing-label', 'missing-reason', 'parts-overlap'; run bids set split
+exit: 1
+
+AUTOMATED EVIDENCE
+
+Before implementation:
+$ uv run pytest tests/dataset/test_check.py tests/test_cli.py -k 'check or duplicate_ids or overlaps or required_labels or traps_must or group_label or stale_parts or source_ids or scanned_holdout or invalid_ledger or empty_source' -x -q
+FAILED tests/dataset/test_check.py::test_default_checks_all_four_sets_without_writing - SystemExit: 2
+1 failed, 39 deselected in 2.86s
+Reason: argument set_command: invalid choice: 'check' (choose from 'split').
+
+Additional regression tests failed before their fixes: all five duplicate-count
+cases and the arbitrary-field-name privacy case (6 failed, 37 deselected).
+
+After implementation:
+$ uv run pytest tests/dataset/test_check.py tests/dataset/test_split.py tests/test_cli.py -q
+96 passed in 1.79s
+
+$ uv run ruff check
+All checks passed!
+$ uv run ruff format --check
+91 files already formatted
+$ uv run pyright
+0 errors, 0 warnings, 0 informations
+$ uv run pytest
+361 passed in 10.13s
+
+CodeQL: python, 0 alerts. Secret scan: no secrets detected.
+
+Acceptance coverage in tests/dataset/test_check.py:
+- Named/default selection, all label/group counts including missing values.
+- Duplicate ids in each set, cross-set overlaps, each required label/reason rule,
+  traps combinations and each invalid label/group combination.
+- Stale parts after changes to labels, notice text, removals, additions or missing
+  files; changed source membership; retained ledger entries after removal.
+- Scanned/holdout conflicts, invalid ledger and missing/empty sources.
+- Exit codes, no text leakage (including arbitrary malformed JSON keys), and
+  byte-for-byte unchanged files; successful checks also preserve modification times.
+tests/test_cli.py covers invalid names/path traversal and missing named sets.
+
+HANDOFF
+
+Scope: the five ticket paths plus src/bids/dataset/split.py and this evidence.
+Scope added: split.py exposes its ledger reader and shared output selection so
+the checker reuses the rewrite rule without private imports. Allocation is unchanged.
+Risk: low; validation could wrongly refuse or accept a set. No writes or external calls.
+Rollback: revert this PR. No data migration or generated data needs undoing.
+Decisions: default missing golden/traps are empty, matching split; an explicitly
+named set must exist. The default check requires both split outputs to exist.
+Unassigned source ids require running the split.
+Unknown JSON keys are not echoed, because they could contain notice text.
+Review starts at check_sets, then the two shared split helpers and parameterized tests.
+Uncertainty: no outstanding implementation uncertainty; validation used synthetic data only.
+Independent read-only review: no blocking findings. Clarified the README's
+missing-file wording following the review.

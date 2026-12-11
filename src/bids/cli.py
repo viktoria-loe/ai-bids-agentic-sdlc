@@ -23,6 +23,7 @@ from bids.assess.config import (
 )
 from bids.assess.foundry import FoundryAssessor, deployment_from_environment
 from bids.assess.run import RunResult, new_run_id, run_assess
+from bids.dataset.check import check_sets
 from bids.dataset.labels import import_labels
 from bids.dataset.load import DatasetError, load_records
 from bids.dataset.split import split_sets
@@ -52,7 +53,10 @@ def main(
         if args.command == "label":
             return _label(args)
         if args.command == "set":
-            split_sets(Path("data"), seed=(settings or load_settings()).split_seed)
+            if args.set_command == "check":
+                check_sets(Path("data"), args.name)
+            else:
+                split_sets(Path("data"), seed=(settings or load_settings()).split_seed)
             return 0
         if args.command == "runs":
             since = date.fromisoformat(args.since) if args.since else None
@@ -275,6 +279,10 @@ def _parser() -> argparse.ArgumentParser:
     dataset = commands.add_parser("set", help="Manage datasets.")
     set_commands = dataset.add_subparsers(dest="set_command", required=True)
     set_commands.add_parser("split", help="Split golden and traps into dev and hold-out.")
+    check = set_commands.add_parser("check", help="Check label rules, split freshness and counts.")
+    check.add_argument(
+        "name", nargs="?", help="set name; defaults to golden, traps, dev and holdout"
+    )
     runs = commands.add_parser("runs", help="Summarise run counts and costs.")
     runs.add_argument("--since", help="include runs from this UTC date (YYYY-MM-DD)")
     runs.add_argument("--command", dest="run_command", choices=("fetch", "assess", "eval"))

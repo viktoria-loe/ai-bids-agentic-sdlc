@@ -22,6 +22,19 @@ Each set is a JSONL file: one tender record per line, with the fields of `Tender
 and sends new scanned ids to dev to avoid contaminating hold-out. It refuses an
 existing hold-out id found in scanned. See [record 0011](../docs/architecture/0011-dev-and-holdout-split.md).
 
+Run `uv run bids set check` to check golden, traps, dev and holdout, or
+`uv run bids set check <name>` to check one record set in `data/` (for example,
+`scanned`). It checks duplicate and overlapping ids, required golden/traps labels
+and reasons, traps being No / `wrong-ask`, and label/group compatibility.
+For dev and holdout it compares complete records with today's golden, traps and
+the assignments in `split.jsonl`, including the scanned/hold-out safeguard.
+Missing assignments or stale outputs require `uv run bids set split`; checking
+never changes files. Missing golden and traps count as empty in the default
+check, as in the split. An explicitly named set must exist; the default check
+requires both split outputs to exist.
+It prints counts by label and group (including unlabelled and no group), and
+reports failures with ids, never notice text. Any failure exits non-zero.
+
 Run `uv run bids runs` to see run counts and costs, with totals by command and ISO week.
 
 To add labels from a scan, fill in the label fields in its `to-label.csv`, including the

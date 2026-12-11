@@ -42,6 +42,21 @@ def fake_factory(fake: FakeAssessor) -> Callable[[str], Assessor]:
     return make
 
 
+@pytest.mark.parametrize("name", ["../outside", "/outside", "split", "weeks/../golden"])
+def test_set_check_refuses_invalid_names(
+    workdir: Path, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    assert main(["set", "check", name]) == 1
+    assert "set" in capsys.readouterr().err
+
+
+def test_set_check_missing_named_set_refuses(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["set", "check", "absent"]) == 1
+    assert "absent" in capsys.readouterr().err
+
+
 def test_eval_requires_judge_deployment_or_opt_out(
     workdir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
