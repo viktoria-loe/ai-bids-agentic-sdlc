@@ -107,6 +107,22 @@ Labels, by the builder only. The round stopped part-way, by the builder's decisi
 
 Source: the builder's runs of `bids fetch`, `bids assess`, `bids label import` and `bids eval`, 8 and 9 Dec 2026 (#90).
 
+## The LLM judge's cost
+
+The judge (record 0009) runs on gpt-5.4, once per notice, on the first repeat only. On the week of 30 Nov 2026 it costs about the same as the assessor:
+
+| Per week (112 notices assessed) | Cost | Target |
+| --- | --- | --- |
+| Assessor, one repeat | £0.2216 | < £5 |
+| Judge, Grounded on every notice | £0.2584 | none; reported beside the assessor's, not counted in it |
+| Both | about £0.48 | |
+
+- **The assessor's cost per week roughly doubled since the first real week** (£0.11 on 30 Nov in #90, £0.22 now), from the profile rules and the longer answer #107 added. Both are far under the £5 target.
+- **The judge costs about £0.0023 a notice** on an unlabelled week. Matches adds a little for labelled notices: on the 39 scanned notices the judge cost £0.1083, about £0.0028 a notice.
+- **Its pass rates are not yet a measure** (Grounded 28.6% of 112 on the week, 10.3% of 39 on scanned; Matches 4.0% of 25): its questions need reframing first (#115).
+
+Source: the builder's runs of `bids eval` with the judge, on `scanned` and on the week of 30 Nov 2026, 11 Dec 2026 (#101).
+
 ## Buyer portals and documents
 
 Finding tenders can be automated; fetching their documents stays with a person. The Procurement Act requires tender documents to be free and online, linked from the notice, but every portal puts them behind a personal login and a "register interest" click (what the bids function calls an EOI). In a competitive flexible procedure, later-stage documents go only to suppliers who pass the first stage ([guidance](https://www.gov.uk/government/publications/procurement-act-2023-guidance-documents-define-phase/competitive-tendering-procedures-html)).

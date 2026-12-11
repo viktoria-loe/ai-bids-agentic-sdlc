@@ -61,7 +61,15 @@ Each eval runs the assessor 3 times (#31). Recall on Yes, Yes to wrong asks and 
 - It runs on the first repeat only: Grounded on every assessed notice, labelled or not, and Matches only when a label reason exists. A judge that needs labels cannot help before labelling (#31).
 - Each question is reported as a pass rate with the number of notices it rests on, marked "uncalibrated" until judge calibration (#35) checks it against a person's own ratings.
 - Its prompt lives in `src/bids/evals/prompts/judge.md`, committed, and holds no bid content.
-- Its model is the Foundry deployment named in `BIDS_JUDGE_DEPLOYMENT`. It is never the same deployment as the assessor's, and every report names it. Which model it is gets decided in #45 from what the Foundry project offers, by an evaluation as the brief says for every model, and #45 names it in this record.
+- Its model is the Foundry deployment named in `BIDS_JUDGE_DEPLOYMENT`. It is never the same deployment as the assessor's, and every report names it.
+- The judge's model is **gpt-5.4** (decided in #101, 11 Dec 2026). Of the Foundry project's deployments, it is the only one that can serve: gpt-5.4-mini is the assessor's, and the two model routers pick a model per call, so their cost cannot be priced in advance and they may route to the assessor's own model. Evidence, counts only:
+
+  | Run | Grounded | Matches | Judge cost | Run time |
+  | --- | --- | --- | --- | --- |
+  | `scanned`, 39 notices, 3 repeats | 10.3% (39) | 4.0% (25) | £0.1083 of £0.3446 | 5 min; the first repeat, with the judge, 2 min 35 s against about 1 min 15 s for each later repeat |
+  | Week of 30 Nov 2026, unlabelled, 112 assessed | 28.6% (112) | not asked (0 labels) | £0.2584 of £0.6516 | 9 min 15 s; the first repeat, with the judge, 6 min 26 s |
+
+  The judge made no errors. Its pass rates are low because of how its questions are framed, not because of the model: it judges profile-based reasons without seeing the profile, and fails Matches when the assessor makes the labeller's point and others too. #115 fixes the framing; until then its pass rates are not read as a measure of the assessor.
 - Changing the judge's prompt or model is a judgement change (record 0004).
 
 ### When a change is better
