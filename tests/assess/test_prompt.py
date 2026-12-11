@@ -33,9 +33,14 @@ def test_prompt_judges_the_work_asked_for_not_the_subject() -> None:
 
 def test_prompt_holds_a_no_rule_and_forbids_assumed_details() -> None:
     system = _system()
-    assert "Where the profile says a kind of notice is a No, answer No" in system
-    assert "Do not assume a detail the notice does not state" in system
+    assert "is a No and the notice is plainly of that kind, answer No" in system
+    assert "do not assume a detail the notice does not state" in system
+    assert "the specific rule decides" in system
 
 
 def test_prompt_counts_a_missing_detail_only_when_the_profile_says_it_matters() -> None:
     assert "only when the profile says that detail matters" in _system()
+
+
+def test_prompt_caps_each_list_at_four_points() -> None:
+    assert "zero to four short points, never more than four" in _system()

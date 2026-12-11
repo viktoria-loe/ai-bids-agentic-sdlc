@@ -123,6 +123,47 @@ The judge (record 0009) runs on gpt-5.4, once per notice, on the first repeat on
 
 Source: the builder's runs of `bids eval` with the judge, on `scanned` and on the week of 30 Nov 2026, 11 Dec 2026 (#101).
 
+## The first golden records
+
+Twelve of the team lead's past tenders, labelled for team fit (what the team could deliver, not what the company decided), are the first records of the golden set. Counts only (record 0003).
+
+| | Count |
+| --- | --- |
+| Records | 12: Yes 7, No 5 |
+| Groups | `bid-on` 4, `no-bid` 2, `wrong-ask` 2, no group 4 |
+| With the notice's own text, fetched with `bids fetch --notice` | 5: 3 preliminary market engagement (UK2), 2 tender (UK4) |
+| With only a one-line summary from the bid tracker | 7: no public notice was found or confirmed for them |
+| Left out of the team lead's 26 | 14: 7 with a label only suggested, 7 with a question still open |
+
+The set is not split yet, and #87 still stands: 12 records is too few to split, and `bids set split` is permanent.
+
+What the runs on them showed (`bids eval --no-judge`, `gpt-5.4-mini`, 11 Dec 2026):
+
+- **Three repeats cannot tell small changes apart on a set this small.** One record is 8.3 points of agreement and 14.3 points of recall on Yes. Two runs whose profiles differed by one sentence about location gave recall 85.7% and then 76.2%, and stability 91.7% and then 75.0%. Nine repeats showed the swing came from one or two records that flip between Yes and Maybe. Use nine repeats on golden (about £0.27 a run), and read a change of one record as noise.
+- **The misses are Maybes, not contradictions.** Across the final 9 repeats, no Yes-labelled record was judged No and no No-labelled record was judged Yes.
+- **Summary-only records are where it misses.** In the final run the two records still judged against their label (16 of 18 verdicts a Maybe) both have only a one-line summary. The five with the notice's own text were judged with their label in all 9 repeats.
+- **The team profile was rewritten** from the builder's answers to fifteen questions about what the team delivers, then tightened where the runs showed a rule was not holding. Its content stays in `data/` (record 0003); the comparison is on #32.
+- **The assessor's prompt gained a "How to judge" section** (#116): judge the work asked for, not the subject; answer No where the profile says No, without assuming details the notice does not state; count a missing detail only when the profile says it matters. Before it, the assessor softened a firm rule to Maybe by supposing a framework or lots the notice did not mention, and said Yes to a notice about AI whose work the profile rules out.
+
+`bids eval --no-judge` before and after the prompt change, same profile (commit `bc9e65d` against #116's branch):
+
+| Measure | Golden before | Golden after | Scanned before | Scanned after | Target |
+| --- | --- | --- | --- | --- | --- |
+| Repeats | 9 | 9 | 6 | 6 | |
+| Recall on Yes | 85.7% | 88.9% | 52.7% | 62.7% | ≥ 90% |
+| Yes to wrong asks | 0.0% | 0.0% | no labelled notices | no labelled notices | ≤ 20% |
+| Agreement | 83.3% | 85.2% | 51.7% | 57.3% | ≥ 80% |
+| Stability | 100.0% | 91.7% | 64.1% | 64.1% | ≥ 90% |
+| Cost per week | £0.2647 | £0.2662 | £0.2880 | £0.2903 | < £5 |
+| Notices | 12 (7 Yes, 2 wrong asks) | 12 | 39 (25 Yes) | 39 | |
+
+- **The prompt change shows on the scanned set, not on golden.** Golden moved by one record, which is noise. On scanned, across three rounds of wording, every after-run's recall on Yes (62.7% to 68.0%) was above every before-run's (48.7% to 52.7%): the assessor hedges less on notices the builder would go for.
+- **The new profile fits golden and costs a little on scanned.** With the earlier profile, three-repeat runs on scanned gave agreement of 58% to 63% (#101, #107); with the new profile and the old prompt it was 52%. Three scanned notices have a stated value over the profile's new value limit but were labelled Yes or Maybe earlier; the rule and those labels disagree, and the builder has to settle which stands, above all for early notices.
+- **The rule drawn from golden is optimistic on golden,** as it was for scanned in the first round: the profile was tuned on these 12 records.
+- **A longer prompt made the model overrun a list** (five points where four are allowed) in 5 of about 790 calls, which the code counts as an error. Restating the cap in the prompt brought it to 1 of 342; before the change it was 0 of about 920.
+
+Source: the builder's runs of `bids fetch --notice`, `bids set check` and `bids eval`, 11 Dec 2026 (#116), and the team lead's list of past tenders, kept privately.
+
 ## Buyer portals and documents
 
 Finding tenders can be automated; fetching their documents stays with a person. The Procurement Act requires tender documents to be free and online, linked from the notice, but every portal puts them behind a personal login and a "register interest" click (what the bids function calls an EOI). In a competitive flexible procedure, later-stage documents go only to suppliers who pass the first stage ([guidance](https://www.gov.uk/government/publications/procurement-act-2023-guidance-documents-define-phase/competitive-tendering-procedures-html)).
