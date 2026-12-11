@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from bids.assess.config import Caps, Price, RuleFilterSettings, Settings
-from bids.assess.fake import FakeAssessor
+from bids.assess.fake import DEFAULT_ANSWER, FakeAssessor
 from bids.cli import main
 from bids.dataset.load import load_records
 from bids.dataset.record import TenderRecord
@@ -35,7 +35,7 @@ def make_run(
 ) -> Path:
     fake = FakeAssessor(
         answers={
-            notice_id: json.dumps({"verdict": verdict, "score": 50, "reasons": ["synthetic"]})
+            notice_id: json.dumps({**json.loads(DEFAULT_ANSWER), "verdict": verdict, "score": 50})
             for notice_id, verdict in (answers or {}).items()
         }
     )

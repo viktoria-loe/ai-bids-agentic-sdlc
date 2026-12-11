@@ -175,7 +175,7 @@ def run_assess(
                 _log(log, event="notice_error", run_id=run_id, notice_id=record.id, error=error)
             else:
                 output = assessment.output
-                _write(verdicts, record.id, output.verdict, output.score, output.reasons)
+                verdicts.write(json.dumps({"id": record.id, **output.model_dump()}) + "\n")
                 labels.writerow(
                     [
                         spreadsheet_safe(record.id),
@@ -184,7 +184,7 @@ def run_assess(
                         spreadsheet_safe(record.url or ""),
                         output.verdict,
                         output.score,
-                        spreadsheet_safe("\n".join(output.reasons)),
+                        spreadsheet_safe("\n".join(output.points)),
                         "",
                         "",
                         "",

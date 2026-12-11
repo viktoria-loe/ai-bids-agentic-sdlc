@@ -9,8 +9,9 @@ import pytest
 from openai import OpenAI
 
 from bids.assess.assessor import AssessorOutput
+from bids.assess.fake import DEFAULT_ANSWER
 from bids.dataset.record import TenderRecord
-from bids.evals.judge import FoundryJudge, judgement_from_text
+from bids.evals.judge import FoundryJudge, assessor_reasons, judgement_from_text
 
 
 @pytest.mark.parametrize(
@@ -60,9 +61,17 @@ def test_foundry_judge_sends_only_applicable_questions(reason: str | None) -> No
         description="Synthetic text.",
         label_reason=reason,
     )
-    result = judge.judge(
-        record, AssessorOutput(verdict="Yes", score=80, reasons=["Synthetic text."])
+    output = AssessorOutput.model_validate_json(
+        json.dumps(
+            {
+                **json.loads(DEFAULT_ANSWER),
+                "fit": ["Synthetic text."],
+                "uncertain": ["Team size not stated."],
+                "against": ["On-site support."],
+            }
+        )
     )
+    result = judge.judge(record, output)
 
     assert result.output == answer
     assert (result.tokens_in, result.tokens_out) == (42, 8)
@@ -71,6 +80,15 @@ def test_foundry_judge_sends_only_applicable_questions(reason: str | None) -> No
     assert "Grounded" in request["messages"][0]["content"]
     user = json.loads(request["messages"][1]["content"])
     assert user["label_reason"] == reason
-    assert user["assessor_reasons"] == ["Synthetic text."]
+    assert user["assessor_reasons"] == [
+        "Fit: Synthetic text.",
+        "Uncertain: Team size not stated.",
+        "Against: On-site support.",
+    ]
     matches_schema = request["response_format"]["json_schema"]["schema"]["properties"]["matches"]
     assert matches_schema["type"] == ("object" if reason else "null")
+
+
+def test_assessor_reasons_omits_empty_categories() -> None:
+    output = AssessorOutput.model_validate_json(DEFAULT_ANSWER)
+    assert assessor_reasons(output) == ["Fit: Fake: fits the profile."]

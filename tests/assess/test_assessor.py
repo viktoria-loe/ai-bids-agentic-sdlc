@@ -5,23 +5,42 @@ import json
 import pytest
 from openai.types.chat import ChatCompletion
 
-from bids.assess.assessor import AssessorOutput, assessment_from_text
+from bids.assess.assessor import OUTPUT_SCHEMA, AssessorOutput, assessment_from_text
 from bids.assess.config import ConfigError
 from bids.assess.fake import FakeAssessor
 from bids.assess.foundry import FoundryAssessor, assessment_from_completion
 from bids.dataset.record import TenderRecord
 
-GOOD = {"verdict": "Maybe", "score": 55, "reasons": ["Licences, with some integration work."]}
+FACTS = dict.fromkeys(("stack", "capacity", "clearance", "location", "support", "mobile"))
+GOOD = {
+    "verdict": "Maybe",
+    "score": 55,
+    "fit": ["Licences, with some integration work."],
+    "uncertain": [],
+    "against": [],
+    "facts": FACTS,
+}
 
 
 def test_output_that_fits_the_schema_is_an_assessment() -> None:
     assessment = assessment_from_text(json.dumps(GOOD), tokens_in=900, tokens_out=60)
 
-    assert assessment.output == AssessorOutput(
-        verdict="Maybe", score=55, reasons=["Licences, with some integration work."]
-    )
+    assert assessment.output is not None
+    assert assessment.output.model_dump() == GOOD
     assert assessment.error is None
     assert (assessment.tokens_in, assessment.tokens_out) == (900, 60)
+
+
+def test_model_response_schema_requires_all_output_and_fact_fields() -> None:
+    schema = json.loads(json.dumps(OUTPUT_SCHEMA))
+    assert schema["required"] == list(AssessorOutput.model_fields)
+    assert set(schema["properties"]) == set(GOOD)
+    assert schema["additionalProperties"] is False
+    facts = schema["properties"]["facts"]
+    assert set(facts["required"]) == set(FACTS)
+    assert set(facts["properties"]) == set(FACTS)
+    assert facts["additionalProperties"] is False
+    assert all(value == {"type": ["string", "null"]} for value in facts["properties"].values())
 
 
 @pytest.mark.parametrize(
@@ -31,8 +50,8 @@ def test_output_that_fits_the_schema_is_an_assessment() -> None:
         (json.dumps({**GOOD, "verdict": "Fit but not bid"}), "verdict"),
         (json.dumps({**GOOD, "score": 101}), "score"),
         (json.dumps({**GOOD, "score": "high"}), "score"),
-        (json.dumps({**GOOD, "reasons": []}), "reasons"),
-        (json.dumps({"verdict": "Yes", "score": 80}), "reasons"),
+        (json.dumps({**GOOD, "fit": []}), "at least one point"),
+        (json.dumps({"verdict": "Yes", "score": 80}), "fit"),
         (json.dumps({**GOOD, "confidence": 0.9}), "confidence"),
     ],
 )
@@ -46,6 +65,39 @@ def test_output_that_does_not_fit_is_an_error_with_the_reason(text: str, problem
     assert (assessment.tokens_in, assessment.tokens_out) == (900, 60)
 
 
+@pytest.mark.parametrize("field", ["fit", "uncertain", "against"])
+@pytest.mark.parametrize("size", [0, 4, 5])
+def test_each_point_list_allows_zero_to_four_points(field: str, size: int) -> None:
+    answer = {**GOOD, "uncertain": ["Tech stack not stated."], field: ["A notice point."] * size}
+    result = assessment_from_text(json.dumps(answer), tokens_in=1, tokens_out=1)
+
+    assert (result.output is not None) == (size <= 4)
+    if size > 4:
+        assert result.error is not None and field in result.error
+
+
+@pytest.mark.parametrize("field", list(GOOD))
+def test_every_output_field_is_required(field: str) -> None:
+    answer = {key: value for key, value in GOOD.items() if key != field}
+    result = assessment_from_text(json.dumps(answer), tokens_in=1, tokens_out=1)
+
+    assert result.output is None
+    assert result.error is not None and field in result.error
+
+
+@pytest.mark.parametrize("field", list(FACTS))
+@pytest.mark.parametrize("value", [None, "Not stated", 3])
+def test_facts_are_required_nullable_strings(field: str, value: object) -> None:
+    result = assessment_from_text(
+        json.dumps({**GOOD, "facts": {**FACTS, field: value}}), tokens_in=1, tokens_out=1
+    )
+    assert (result.output is not None) == (value is None or isinstance(value, str))
+    missing = {key: value for key, value in FACTS.items() if key != field}
+    result = assessment_from_text(json.dumps({**GOOD, "facts": missing}), tokens_in=1, tokens_out=1)
+    assert result.output is None
+    assert result.error is not None and f"facts.{field}" in result.error
+
+
 def test_the_fake_answers_by_notice_id_and_records_its_calls() -> None:
     fake = FakeAssessor(answers={"n-2": "not json"})
 
@@ -53,6 +105,8 @@ def test_the_fake_answers_by_notice_id_and_records_its_calls() -> None:
     second = fake.assess(TenderRecord(id="n-2", source="fixture", title="Two"))
 
     assert first.output is not None and first.output.verdict == "Yes"
+    assert first.output.facts.model_dump() == FACTS
+    assert first.output.uncertain == []
     assert second.error is not None
     assert fake.calls == ["n-1", "n-2"]
 
