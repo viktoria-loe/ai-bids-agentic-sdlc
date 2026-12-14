@@ -5,13 +5,23 @@ Tests use `bids.assess.fake.FakeAssessor`; real runs use
 """
 
 from dataclasses import dataclass
-from typing import Literal, Protocol, Self
+from typing import Literal, Protocol, Self, cast
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from bids.dataset.record import TenderRecord
 
 Verdict = Literal["Yes", "Maybe", "No"]
+
+# The most points a reader sees in each of fit, uncertain and against.
+MAX_POINTS = 4
 
 # The schema the model is asked to fill, kept to what every deployment's
 # structured output accepts. The model below checks the ranges.
@@ -58,10 +68,18 @@ class AssessorOutput(BaseModel):
 
     verdict: Verdict
     score: int = Field(ge=0, le=100)
-    fit: list[str] = Field(max_length=4)
-    uncertain: list[str] = Field(max_length=4)
-    against: list[str] = Field(max_length=4)
+    fit: list[str] = Field(max_length=MAX_POINTS)
+    uncertain: list[str] = Field(max_length=MAX_POINTS)
+    against: list[str] = Field(max_length=MAX_POINTS)
     facts: AssessorFacts
+
+    @field_validator("fit", "uncertain", "against", mode="before")
+    @classmethod
+    def keep_the_first_points(cls, points: object) -> object:
+        """Cut a list over the cap to its first points: a spare point must not lose a notice."""
+        if isinstance(points, list):
+            return cast(list[object], points)[:MAX_POINTS]
+        return points
 
     @model_validator(mode="after")
     def has_a_point(self) -> Self:

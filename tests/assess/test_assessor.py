@@ -66,14 +66,38 @@ def test_output_that_does_not_fit_is_an_error_with_the_reason(text: str, problem
 
 
 @pytest.mark.parametrize("field", ["fit", "uncertain", "against"])
-@pytest.mark.parametrize("size", [0, 4, 5])
-def test_each_point_list_allows_zero_to_four_points(field: str, size: int) -> None:
-    answer = {**GOOD, "uncertain": ["Tech stack not stated."], field: ["A notice point."] * size}
+@pytest.mark.parametrize("size", [0, 1, 4])
+def test_each_point_list_passes_zero_to_four_points_through(field: str, size: int) -> None:
+    points = [f"Point {number}." for number in range(size)]
+    answer = {**GOOD, "uncertain": ["Tech stack not stated."], field: points}
     result = assessment_from_text(json.dumps(answer), tokens_in=1, tokens_out=1)
 
-    assert (result.output is not None) == (size <= 4)
-    if size > 4:
-        assert result.error is not None and field in result.error
+    assert result.error is None
+    assert result.output is not None
+    assert getattr(result.output, field) == points
+
+
+@pytest.mark.parametrize("field", ["fit", "uncertain", "against"])
+@pytest.mark.parametrize("size", [5, 9])
+def test_a_point_list_over_four_keeps_its_first_four(field: str, size: int) -> None:
+    points = [f"Point {number}." for number in range(size)]
+    result = assessment_from_text(json.dumps({**GOOD, field: points}), tokens_in=1, tokens_out=1)
+
+    assert result.error is None
+    assert result.output is not None
+    assert getattr(result.output, field) == points[:4]
+    assert result.output.verdict == GOOD["verdict"]
+    assert result.output.score == GOOD["score"]
+
+
+@pytest.mark.parametrize("field", ["fit", "uncertain", "against"])
+def test_a_point_list_that_is_not_a_list_is_still_an_error(field: str) -> None:
+    result = assessment_from_text(
+        json.dumps({**GOOD, field: "One point."}), tokens_in=1, tokens_out=1
+    )
+
+    assert result.output is None
+    assert result.error is not None and field in result.error
 
 
 @pytest.mark.parametrize("field", list(GOOD))
